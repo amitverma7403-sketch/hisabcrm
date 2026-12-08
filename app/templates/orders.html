@@ -1,43 +1,76 @@
 {% extends "base.html" %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block actions %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
-<div class="tabs">
-{% for key, label in [('ordered','Pending'),('stock','Catalog'),('sold','Sold'),('cancelled','Cancelled')] %}
-  <a href="/orders?view={{ key }}&cat={{ cat }}" class="{{ 'on' if view == key }}">{{ label }}</a>
-{% endfor %}
+<div class="toolbar">
+  <div class="seg">
+  {% for key, label in [('ordered','Pending'),('stock','Catalog'),('sold','Sold'),('cancelled','Cancelled')] %}
+    <a href="/orders?view={{ key }}&cat={{ cat }}" class="{{ 'on' if view == key }}">{{ label }}</a>
+  {% endfor %}
+  </div>
+  <form method="get" action="/orders" class="search" data-nosave>
+    <input type="hidden" name="view" value="{{ view }}">
+    <select name="cat" onchange="this.form.submit()" aria-label="Category">
+      <option value="">All</option>
+      <option value="mobile" {{ 'selected' if cat == 'mobile' }}>Mobiles</option>
+      <option value="laptop" {{ 'selected' if cat == 'laptop' }}>Laptops</option>
+    </select>
+    <input name="q" value="{{ q }}" placeholder="Model, IMEI, card, buyer…" aria-label="Search">
+    <button>Search</button>
+  </form>
 </div>
-<form method="get" action="/orders" class="search" data-nosave>
-  <input type="hidden" name="view" value="{{ view }}">
-  <select name="cat" onchange="this.form.submit()">
-    <option value="">All</option>
-    <option value="mobile" {{ 'selected' if cat == 'mobile' }}>Mobiles</option>
-    <option value="laptop" {{ 'selected' if cat == 'laptop' }}>Laptops</option>
-  </select>
-  <input name="q" value="{{ q }}" placeholder="Model, IMEI, card, buyer…">
-  <button>Search</button>
-</form>
 <p class="summary">{{ orders|length }} item(s) · Buying {{ total|inr }}
 {% if view == 'sold' and user.boss %} · Profit <b class="{{ 'red' if total_profit < 0 else 'green' }}">{{ total_profit|inr }}</b>{% endif %}</p>
+
+{% if not orders %}<div class="rows">{{ ui.empty('Nothing here yet.') }}</div>{% else %}
+<div class="table-wrap desktop-only"><table>
+  <thead><tr>
+    <th>Item</th><th>Bought from</th><th>Card</th>
+    {% if view in ['stock','sold'] %}<th>IMEI / Serial</th>{% endif %}
+    <th>{{ {'ordered':'Delivery date','stock':'Delivered','sold':'Sold on','cancelled':'Cancelled on'}[view] }}</th>
+    <th class="num">Amount</th>
+    {% if view == 'sold' %}<th>Buyer</th><th class="num">Sold for</th>{% if user.boss %}<th class="num">Profit</th>{% endif %}{% endif %}
+  </tr></thead>
+  <tbody>
+  {% for o in orders %}
+  <tr data-href="/orders/{{ o.id }}">
+    <td><div class="item-cell"><span class="type">{{ ui.icon('laptop' if o.category == 'laptop' else 'phone') }}</span>
+      <div><a href="/orders/{{ o.id }}">{{ o.model }}</a><small>{{ o.variant }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}</small>{% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}</div></div></td>
+    <td>{{ o.platform or '-' }}<small>{{ o.order_ref }}</small></td>
+    <td>{% if o.card_last4 %}{{ o.card_ref }}<small class="mono">•••• {{ o.card_last4 }}</small>{% if o.card_status == 'pending' %}<span class="chip warn">Unpaid</span>{% endif %}{% else %}<span class="muted">No card</span>{% endif %}</td>
+    {% if view in ['stock','sold'] %}<td class="mono">{{ o.serial }}</td>{% endif %}
+    <td>{{ {'ordered':o.expected_date,'stock':o.delivered_date,'sold':o.sold_date,'cancelled':o.cancelled_date}[view]|day }}</td>
+    <td class="num">{{ o.amount|inr }}</td>
+    {% if view == 'sold' %}<td>{{ o.buyer }}</td><td class="num">{{ o.sold_price|inr }}</td>
+      {% if user.boss %}<td class="num {{ 'red' if profit(o) < 0 else 'green' }}"><b>{{ profit(o)|inr }}</b></td>{% endif %}{% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<div class="rows mobile-only">
 {% for o in orders %}
-<a class="item" href="/orders/{{ o.id }}">
-  <div>
+<a class="row" href="/orders/{{ o.id }}">
+  <span class="type">{{ ui.icon('laptop' if o.category == 'laptop' else 'phone') }}</span>
+  <div class="grow">
     <b>{{ o.model }} {{ o.variant }}</b>
-    <small>{{ o.platform or '-' }}{% if o.category == 'laptop' %} · Laptop, {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}{% if o.card_last4 %} · {{ o.card_ref }} •{{ o.card_last4 }}{% endif %}</small>
-    {% if o.serial %}<small>{{ 'IMEI' if o.category == 'mobile' else 'S/N' }} {{ o.serial }}</small>{% endif %}
+    <small>{{ o.platform or '-' }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}{% if o.card_last4 %} · {{ o.card_ref }} •{{ o.card_last4 }}{% endif %}</small>
+    {% if o.serial %}<small class="mono">{{ o.serial }}</small>{% endif %}
     {% if view == 'sold' %}<small>To {{ o.buyer }}</small>{% endif %}
-    {% if user.boss %}<small>Added by {{ o.added_by }}</small>{% endif %}
+    {% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}
   </div>
-  <div class="right">
+  <div class="end">
     {% if view == 'sold' %}
       <b>{{ o.sold_price|inr }}</b><small>{{ o.sold_date|day }}</small>
-      {% if user.boss %}<small class="{{ 'red' if profit(o) < 0 else 'green' }}">{{ profit(o)|inr }}</small>{% endif %}
+      {% if user.boss %}<span class="chip {{ 'bad' if profit(o) < 0 else 'ok' }}">{{ profit(o)|inr }}</span>{% endif %}
     {% else %}
       <b>{{ o.amount|inr }}</b>
-      <small>{% if view == 'ordered' %}{{ 'Due ' ~ o.expected_date|day if o.expected_date else o.order_date|day }}{% elif view == 'stock' %}{{ o.delivered_date|day }}{% else %}{{ o.cancelled_date|day }}{% endif %}</small>
-      {% if o.card_status == 'pending' %}<span class="tag">card unpaid</span>{% endif %}
+      <small>{{ {'ordered':o.expected_date or o.order_date,'stock':o.delivered_date,'cancelled':o.cancelled_date}[view]|day }}</small>
+      {% if o.card_status == 'pending' %}<span class="chip warn">Card unpaid</span>{% endif %}
     {% endif %}
   </div>
 </a>
-{% else %}
-<p class="empty">Nothing here yet.</p>
 {% endfor %}
+</div>
+{% endif %}
 {% endblock %}

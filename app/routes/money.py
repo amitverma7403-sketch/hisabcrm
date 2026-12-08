@@ -1,5 +1,6 @@
 """Home dashboard, expenses, team report, Excel export, backup."""
 import io
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, Response
@@ -31,6 +32,15 @@ def totals(user, start: str, end: str) -> dict:
             "profit": sold["p"], "spent": spent, "net": sold["p"] - spent}
 
 
+def last_days(user, count=14) -> list:
+    days = [(now().date() - timedelta(days=i)).isoformat() for i in reversed(range(count))]
+    values = [totals(user, d, d) for d in days]
+    top = max(max(v["bought"], v["sold"]) for v in values) or 1
+    return [{"date": d, "bought": v["bought"], "sold": v["sold"],
+             "bought_h": round(v["bought"] * 100 / top), "sold_h": round(v["sold"] * 100 / top)}
+            for d, v in zip(days, values)]
+
+
 @router.get("/")
 def home(request: Request, user=Depends(current_user)):
     day = today()
@@ -48,7 +58,7 @@ def home(request: Request, user=Depends(current_user)):
                                   "days": (due - on).days})
         due_cards.sort(key=lambda c: c["days"])
     people = contacts_with_balance(user)
-    return page(request, "home.html",
+    return page(request, "home.html", chart=last_days(user),
                 today_t=totals(user, day, day), month=totals(user, day[:8] + "01", day),
                 pending=count("status='ordered'"), stock=count("status='delivered' AND sold_date IS NULL"),
                 card_pending=count("card_status='pending' AND status!='cancelled'"), late=late, due_cards=due_cards,

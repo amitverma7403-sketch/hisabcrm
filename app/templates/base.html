@@ -1,31 +1,71 @@
+{% import "ui.html" as ui %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f3d35">
+<meta name="theme-color" content="#0a7fc2">
 <title>{% block title %}Hisab CRM{% endblock %}</title>
 <link rel="manifest" href="/static/manifest.json">
 <link rel="icon" href="/static/icon.svg">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=2">
+<script src="/static/theme.js"></script>
 </head>
 <body>
-<header><a href="/" class="brand">Hisab</a>{% if user %}<span>{{ user.name }}{% if user.boss %} · Boss{% endif %}</span>{% endif %}</header>
-<main>
-{% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
-{% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
-{% block body %}{% endblock %}
-</main>
 {% if user %}
 {% set p = request.url.path %}
-<nav>
-  <a href="/" class="{{ 'on' if p == '/' }}">Home</a>
-  <a href="/orders" class="{{ 'on' if p.startswith('/orders') and p != '/orders/new' }}">Orders</a>
-  <a href="/orders/new" class="add {{ 'on' if p == '/orders/new' }}">+ Add</a>
-  <a href="/khata" class="{{ 'on' if p.startswith('/khata') }}">Udhaar</a>
-  <a href="/more" class="{{ 'on' if p in ['/more', '/team', '/expenses'] or p.startswith('/cards') or p.startswith('/team') }}">More</a>
+{% set view = request.query_params.get('view', 'ordered') if p == '/orders' else '' %}
+{% macro link(href, label, ico, on) %}<a href="{{ href }}" class="{{ 'on' if on }}">{{ ui.icon(ico) }}{{ label }}</a>{% endmacro %}
+<aside class="side">
+  <a class="logo" href="/"><img src="/static/icon.svg" alt="">Hisab</a>
+  <nav>
+    <h6>Menu</h6>
+    {{ link('/', 'Dashboard', 'home', p == '/') }}
+    {{ link('/orders/new', 'Add order', 'plus', p == '/orders/new') }}
+    {{ link('/orders?view=ordered', 'Pending delivery', 'clock', view == 'ordered') }}
+    {{ link('/orders?view=stock', 'Catalog', 'box', view == 'stock') }}
+    {{ link('/orders?view=sold', 'Sold', 'sold', view == 'sold') }}
+    {{ link('/orders?view=cancelled', 'Cancelled', 'cancel', view == 'cancelled') }}
+    <h6>Money</h6>
+    {{ link('/khata', 'Udhaar', 'udhaar', p.startswith('/khata')) }}
+    {{ link('/expenses', 'Expenses', 'wallet', p == '/expenses') }}
+    {% if user.boss %}{{ link('/cards', 'Credit cards', 'card', p.startswith('/cards')) }}
+    <h6>Admin</h6>
+    {{ link('/team/report', 'Team report', 'report', p == '/team/report') }}
+    {{ link('/team', 'Team members', 'team', p == '/team') }}
+    {{ link('/export.xlsx', 'Download Excel', 'download', false) }}
+    {% endif %}
+    {{ link('/more', 'Settings', 'shield', p == '/more') }}
+  </nav>
+  <div class="me">
+    <div class="avatar">{{ user.name[:1] }}</div>
+    <div><b>{{ user.name }}</b><small>{{ 'Boss' if user.boss else 'Team member' }}</small></div>
+    <form method="post" action="/logout" data-nosave>{{ ui.csrf(user) }}<button class="icon-btn" title="Log out" aria-label="Log out">{{ ui.icon('logout') }}</button></form>
+  </div>
+</aside>
+<div class="shell">
+  <header class="top">
+    <a class="logo" href="/"><img src="/static/icon.svg" alt="Home"><span>Hisab</span></a>
+    <h1>{% block heading %}{% endblock %}</h1>
+    {% block actions %}{% endblock %}
+    <button type="button" class="icon-btn" data-theme-toggle title="Light / dark" aria-label="Light or dark theme">{{ ui.icon('moon') }}</button>
+  </header>
+  <main>
+    {% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
+    {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+    {% block body %}{% endblock %}
+  </main>
+</div>
+<nav class="tabbar">
+  <a href="/" class="{{ 'on' if p == '/' }}">{{ ui.icon('home') }}Home</a>
+  <a href="/orders" class="{{ 'on' if p.startswith('/orders') and p != '/orders/new' }}">{{ ui.icon('orders') }}Orders</a>
+  <a href="/orders/new" class="plus {{ 'on' if p == '/orders/new' }}"><span>{{ ui.icon('plus') }}</span>Add</a>
+  <a href="/khata" class="{{ 'on' if p.startswith('/khata') }}">{{ ui.icon('udhaar') }}Udhaar</a>
+  <a href="/more" class="{{ 'on' if p in ['/more', '/expenses'] or p.startswith('/cards') or p.startswith('/team') }}">{{ ui.icon('more') }}More</a>
 </nav>
+{% else %}
+{% block guest %}{% endblock %}
 {% endif %}
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=2"></script>
 </body>
 </html>

@@ -1,32 +1,37 @@
 {% extends "base.html" %}
+{% block heading %}Udhaar{% endblock %}
 {% block body %}
-<h1>Udhaar</h1>
 <div class="stats">
-  <div><small>Mujhe lene hain</small><b class="green">{{ lene|inr }}</b></div>
-  <div><small>Mujhe dene hain</small><b class="red">{{ dene|inr }}</b></div>
+  {{ ui.stat('Mujhe lene hain', lene|inr, 'udhaar', cls='green') }}
+  {{ ui.stat('Mujhe dene hain', dene|inr, 'udhaar', cls='red') }}
 </div>
-<details class="box">
-  <summary class="btn primary">+ Add person</summary>
-  <form method="post" action="/khata/contact">
-    <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <label>Name *<input name="name" required></label>
-    <label>Mobile no<input name="mobile" inputmode="tel"></label>
-    <label>Type<select name="kind"><option value="customer">Customer</option><option value="shopkeeper">Shopkeeper</option><option value="family">Family</option><option value="friend">Friend</option><option value="other">Other</option></select></label>
-    <label class="check"><input type="checkbox" name="permanent" value="1" checked> Permanent member (always show)</label>
-    <button class="primary">Save</button>
-  </form>
-</details>
-<input class="filter" data-filter placeholder="Search name or mobile">
-{% for c in contacts %}
-<a class="item" href="/khata/{{ c.id }}" data-row>
-  <div><b>{{ c.name }}{% if c.permanent %} ★{% endif %}</b><small>{{ c.mobile or 'no mobile' }} · {{ c.kind }}</small></div>
-  <div class="right">
-    <b class="{{ 'green' if c.balance > 0 else 'red' if c.balance < 0 }}">{{ c.balance|abs|inr }}</b>
-    <small>{{ 'lene hain' if c.balance > 0 else 'dene hain' if c.balance < 0 else 'clear' }}</small>
+<div class="cols form-left">
+  <details class="box">
+    <summary class="btn primary block">{{ ui.icon('plus') }}Add person</summary>
+    <form method="post" action="/khata/contact">
+      {{ ui.csrf(user) }}
+      <label>Name *<input name="name" required></label>
+      <label>Mobile no<input name="mobile" inputmode="tel"></label>
+      <label>Type<select name="kind"><option value="customer">Customer</option><option value="shopkeeper">Shopkeeper</option><option value="family">Family</option><option value="friend">Friend</option><option value="other">Other</option></select></label>
+      <label class="check"><input type="checkbox" name="permanent" value="1" checked> Permanent member (always show)</label>
+      <button class="primary block">Save</button>
+    </form>
+  </details>
+  <div>
+    <input class="filter" data-filter placeholder="Search name or mobile" aria-label="Search">
+    <div class="rows">
+    {% for c in contacts %}
+    <a class="row" href="/khata/{{ c.id }}" data-row>
+      <span class="avatar">{{ c.name[:1] }}</span>
+      <div class="grow"><b>{{ c.name }}{% if c.permanent %} ★{% endif %}</b><small>{{ c.mobile or 'no mobile' }} · {{ c.kind }}</small></div>
+      <div class="end">
+        <b class="{{ 'green' if c.balance > 0 else 'red' if c.balance < 0 }}">{{ c.balance|abs|inr }}</b>
+        <small>{{ 'lene hain' if c.balance > 0 else 'dene hain' if c.balance < 0 else 'clear' }}</small>
+      </div>
+    </a>
+    {% else %}{{ ui.empty('No udhaar and no permanent members yet.', 'udhaar') }}{% endfor %}
+    </div>
+    <p><a href="/khata?show={{ '' if show == 'all' else 'all' }}">{{ 'Show only pending and permanent' if show == 'all' else 'Show everyone' }}</a></p>
   </div>
-</a>
-{% else %}
-<p class="empty">No udhaar and no permanent members yet.</p>
-{% endfor %}
-<p><a href="/khata?show={{ '' if show == 'all' else 'all' }}">{{ 'Show only pending and permanent' if show == 'all' else 'Show everyone' }}</a></p>
+</div>
 {% endblock %}

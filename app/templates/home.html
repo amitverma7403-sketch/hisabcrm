@@ -1,45 +1,68 @@
 {% extends "base.html" %}
+{% block heading %}Dashboard{% endblock %}
+{% block actions %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
-{% for title, t in [('Today', today_t), ('This month', month)] %}
-<h2>{{ title }}</h2>
 <div class="stats">
-  <div><small>Bought ({{ t.bought_n }})</small><b>{{ t.bought|inr }}</b></div>
-  <div><small>Sold ({{ t.sold_n }})</small><b>{{ t.sold|inr }}</b></div>
-  <div><small>Expenses</small><b>{{ t.spent|inr }}</b></div>
-  {% if user.boss %}
-  <div><small>Profit on sales</small><b class="{{ 'red' if t.profit < 0 else 'green' }}">{{ t.profit|inr }}</b></div>
-  <div class="wide"><small>Net (profit − expenses)</small><b class="{{ 'red' if t.net < 0 else 'green' }}">{{ t.net|inr }}</b></div>
-  {% endif %}
+  {{ ui.stat('Bought today (%d)'|format(today_t.bought_n), today_t.bought|inr, 'box') }}
+  {{ ui.stat('Sold today (%d)'|format(today_t.sold_n), today_t.sold|inr, 'sold') }}
+  {{ ui.stat('Expenses today', today_t.spent|inr, 'wallet', '/expenses') }}
+  {% if user.boss %}{{ ui.stat('Profit today', today_t.profit|inr, 'report', cls='red' if today_t.profit < 0 else 'green') }}{% endif %}
 </div>
-{% endfor %}
-
-<h2>Right now</h2>
 <div class="stats">
-  <a href="/orders?view=ordered"><small>Pending delivery ({{ pending.n }})</small><b>{{ pending.v|inr }}</b></a>
-  <a href="/orders?view=stock"><small>In stock ({{ stock.n }})</small><b>{{ stock.v|inr }}</b></a>
-  <a href="/khata"><small>Mujhe lene hain</small><b class="green">{{ lene|inr }}</b></a>
-  <a href="/khata"><small>Mujhe dene hain</small><b class="red">{{ dene|inr }}</b></a>
-  {% if user.boss %}<a href="/cards" class="wide"><small>Card payment pending ({{ card_pending.n }} orders)</small><b>{{ card_pending.v|inr }}</b></a>{% endif %}
+  {{ ui.stat('Pending delivery (%d)'|format(pending.n), pending.v|inr, 'clock', '/orders?view=ordered') }}
+  {{ ui.stat('In stock (%d)'|format(stock.n), stock.v|inr, 'box', '/orders?view=stock') }}
+  {{ ui.stat('Mujhe lene hain', lene|inr, 'udhaar', '/khata', 'green') }}
+  {{ ui.stat('Mujhe dene hain', dene|inr, 'udhaar', '/khata', 'red') }}
+  {% if user.boss %}{{ ui.stat('Card payment pending (%d)'|format(card_pending.n), card_pending.v|inr, 'card', '/cards', wide=true) }}{% endif %}
 </div>
 
-{% if due_cards %}
-<h2>Card bills due</h2>
-{% for c in due_cards %}
-<a class="item" href="/cards">
-  <div><b>{{ c.ref }}</b><small>•••• {{ c.last4 }}</small></div>
-  <div class="right"><b class="{{ 'red' if c.days <= 2 }}">{{ c.due|day }}</b>
-  <small>{% if c.days < 0 %}overdue{% elif c.days == 0 %}today{% else %}in {{ c.days }} days{% endif %}</small></div>
-</a>
-{% endfor %}
-{% endif %}
-
-{% if late %}
-<h2>Late deliveries</h2>
-{% for o in late %}
-<a class="item" href="/orders/{{ o.id }}">
-  <div><b>{{ o.model }} {{ o.variant }}</b><small>{{ o.platform or '-' }} · {{ o.order_ref or 'no order id' }}</small></div>
-  <div class="right"><b class="red">{{ o.expected_date|day }}</b></div>
-</a>
-{% endfor %}
-{% endif %}
+<div class="cols wide-left">
+  <div>
+    <section class="box">
+      <div class="box-head"><h2>Last 14 days</h2><div class="legend"><span><i class="b"></i>Bought</span><span><i></i>Sold</span></div></div>
+      <div class="chart">
+        {% for d in chart %}
+        <div title="{{ d.date|day }}: bought {{ d.bought|inr }}, sold {{ d.sold|inr }}">
+          <div class="bars"><span class="b" style="height:{{ d.bought_h }}%"></span><span style="height:{{ d.sold_h }}%"></span></div>
+          <small>{{ d.date[8:] }}</small>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="box">
+      <div class="box-head"><h2>This month</h2></div>
+      <dl>
+        <dt>Bought ({{ month.bought_n }})</dt><dd>{{ month.bought|inr }}</dd>
+        <dt>Sold ({{ month.sold_n }})</dt><dd>{{ month.sold|inr }}</dd>
+        <dt>Expenses</dt><dd>{{ month.spent|inr }}</dd>
+        {% if user.boss %}
+        <dt>Profit on sales</dt><dd class="{{ 'red' if month.profit < 0 else 'green' }}">{{ month.profit|inr }}</dd>
+        <dt>Net (profit − expenses)</dt><dd class="{{ 'red' if month.net < 0 else 'green' }}">{{ month.net|inr }}</dd>
+        {% endif %}
+      </dl>
+    </section>
+  </div>
+  <div>
+    {% if user.boss %}
+    <h2 class="summary">Card bills in the next 7 days</h2>
+    <div class="rows">
+      {% for c in due_cards %}
+      <a class="row" href="/cards"><span class="type">{{ ui.icon('card') }}</span>
+        <div class="grow"><b>{{ c.ref }}</b><small>•••• {{ c.last4 }} · {{ c.due|day }}</small></div>
+        <span class="chip {{ 'bad' if c.days <= 2 else 'warn' }}">{% if c.days < 0 %}Overdue{% elif c.days == 0 %}Today{% else %}{{ c.days }} days{% endif %}</span>
+      </a>
+      {% else %}{{ ui.empty('No bills due.', 'card') }}{% endfor %}
+    </div>
+    {% endif %}
+    <h2 class="summary">Late deliveries</h2>
+    <div class="rows">
+      {% for o in late %}
+      <a class="row" href="/orders/{{ o.id }}"><span class="type">{{ ui.icon('laptop' if o.category == 'laptop' else 'phone') }}</span>
+        <div class="grow"><b>{{ o.model }} {{ o.variant }}</b><small>{{ o.platform or '-' }} {{ o.order_ref }}</small></div>
+        <span class="chip bad">{{ o.expected_date|day }}</span>
+      </a>
+      {% else %}{{ ui.empty('Nothing is late.', 'sold') }}{% endfor %}
+    </div>
+  </div>
+</div>
 {% endblock %}

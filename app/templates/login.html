@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% block body %}
-<h1>Log in</h1>
-{% if no_users %}<div class="flash bad">No account yet. On the server run: <code>python manage.py boss</code></div>{% endif %}
-<form method="post" action="/login" class="box" data-nosave>
-  <label>Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
-  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-  <button class="primary">Log in</button>
-</form>
+{% block guest %}
+<div class="login"><div>
+  <div class="logo"><img src="/static/icon.svg" alt="">Hisab CRM</div>
+  {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+  {% if no_users %}<div class="flash bad">No account yet. On the server run: <code>python manage.py boss</code></div>{% endif %}
+  <form method="post" action="/login" class="box" data-nosave>
+    <label>Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary block">Log in</button>
+  </form>
+</div></div>
 {% endblock %}

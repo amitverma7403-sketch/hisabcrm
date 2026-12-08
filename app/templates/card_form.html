@@ -1,29 +1,29 @@
 {% extends "base.html" %}
+{% block heading %}{{ 'Edit card' if card else 'Add card' }}{% endblock %}
 {% block body %}
-<h1>{{ 'Edit card' if card else 'Add card' }}</h1>
+<div class="form-page">
 <form method="post" action="{{ '/cards/%d/edit' % card.id if card else '/cards/new' }}" class="box">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label>Reference name *<input name="ref_name" value="{{ card.ref_name if card }}" placeholder="Papa HDFC" required></label>
-  <label>Card number *<input name="number" value="{{ number }}" inputmode="numeric" autocomplete="off" required pattern="[0-9 \-]{12,25}"></label>
-  <div class="two">
+  {{ ui.csrf(user) }}
+  <div class="fields">
+    <label class="wide-m">Reference name *<input name="ref_name" value="{{ card.ref_name if card }}" placeholder="Papa HDFC" required></label>
+    <label class="wide-m">Card number *<input class="mono" name="number" value="{{ number }}" inputmode="numeric" autocomplete="off" required pattern="[0-9 \-]{12,25}"></label>
     <label>Bank<input name="bank" value="{{ card.bank if card }}"></label>
     <label>Card holder<input name="holder" value="{{ card.holder if card }}"></label>
-  </div>
-  <label>Whose card
-    <select name="owner_type">
-      {% for v in ['Self', 'Family', 'Friend'] %}<option {{ 'selected' if card and card.owner_type == v }}>{{ v }}</option>{% endfor %}
-    </select></label>
-  <div class="two">
+    <label class="full">Whose card
+      <select name="owner_type">
+        {% for v in ['Self', 'Family', 'Friend'] %}<option {{ 'selected' if card and card.owner_type == v }}>{{ v }}</option>{% endfor %}
+      </select></label>
     <label>Bill date (1-31)<input name="bill_day" inputmode="numeric" value="{{ card.bill_day or '' if card }}"></label>
     <label>Due date (1-31)<input name="due_day" inputmode="numeric" value="{{ card.due_day or '' if card }}"></label>
+    <label class="full">Note<input name="notes" value="{{ card.notes if card }}"></label>
   </div>
-  <label>Note<input name="notes" value="{{ card.notes if card }}"></label>
   <label class="check"><input type="checkbox" name="inactive" value="1" {{ 'checked' if card and not card.active }}> Not in use (no reminders)</label>
-  <button class="primary">Save card</button>
+  <div class="save-bar"><button class="primary">Save card</button></div>
 </form>
 {% if card %}
 <form method="post" action="/cards/{{ card.id }}/delete" data-confirm="Delete this card? Old orders keep the name and last 4 digits.">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Delete card</button>
+  {{ ui.csrf(user) }}<button class="danger">Delete card</button>
 </form>
 {% endif %}
+</div>
 {% endblock %}

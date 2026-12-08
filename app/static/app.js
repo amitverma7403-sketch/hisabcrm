@@ -21,7 +21,7 @@ document.addEventListener("click", (event) => {
   }
   const reveal = event.target.closest("[data-reveal]");
   if (reveal) {
-    const code = reveal.parentElement.querySelector("code");
+    const code = reveal.closest(".plastic").querySelector("code");
     const show = reveal.textContent === "Show";
     code.textContent = show ? code.dataset.full : code.dataset.mask;
     reveal.textContent = show ? "Hide" : "Show";
@@ -77,3 +77,14 @@ try {
 } catch (e) {}
 
 refresh();
+
+// light / dark switch
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-theme-toggle]")) {
+    const dark = document.documentElement.dataset.theme !== "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "";
+    try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch (e) {}
+  }
+  const row = event.target.closest("tr[data-href]");
+  if (row && !event.target.closest("a,button,form")) location.href = row.dataset.href;
+});

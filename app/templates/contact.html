@@ -1,28 +1,35 @@
 {% extends "base.html" %}
+{% block heading %}{{ c.name }}{% endblock %}
 {% block body %}
-<h1>{{ c.name }}</h1>
-<p>{% if c.mobile %}<a href="tel:{{ c.mobile }}">{{ c.mobile }}</a> <button type="button" class="small" data-copy="{{ c.mobile }}">Copy</button>{% endif %}</p>
-<div class="stats"><div class="wide"><small>{{ 'Mujhe lene hain' if c.balance > 0 else 'Mujhe dene hain' if c.balance < 0 else 'Hisab clear' }}</small>
-<b class="{{ 'green' if c.balance > 0 else 'red' if c.balance < 0 }}">{{ c.balance|abs|inr }}</b></div></div>
-<form method="post" action="/khata/{{ c.id }}/entry" class="box">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label>Entry type<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
-  <div class="two">
-    <label>Amount ₹ *<input name="amount" inputmode="decimal" required></label>
-    <label>Date<input type="date" name="entry_date" value="{{ today }}"></label>
+<div class="stats">
+  {{ ui.stat('Mujhe lene hain' if c.balance > 0 else 'Mujhe dene hain' if c.balance < 0 else 'Hisab clear', c.balance|abs|inr, 'udhaar', cls='green' if c.balance > 0 else 'red' if c.balance < 0 else '', wide=true) }}
+</div>
+{% if c.mobile %}<p><a href="tel:{{ c.mobile }}">{{ c.mobile }}</a> <button type="button" class="small" data-copy="{{ c.mobile }}">Copy</button></p>{% endif %}
+<div class="cols form-left">
+  <div>
+    <form method="post" action="/khata/{{ c.id }}/entry" class="box">
+      {{ ui.csrf(user) }}
+      <label>Entry type<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <div class="fields">
+        <label>Amount ₹ *<input name="amount" inputmode="decimal" required></label>
+        <label>Date<input type="date" name="entry_date" value="{{ today }}"></label>
+      </div>
+      <label>Note<input name="note"></label>
+      <button class="primary block">Add entry</button>
+    </form>
   </div>
-  <label>Note<input name="note"></label>
-  <button class="primary">Add entry</button>
-</form>
-<h2>History</h2>
-{% for e in entries %}
-<div class="item">
-  <div><b>{{ kinds[e.kind] }}</b><small>{{ e.entry_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
-  <div class="right"><b class="{{ 'green' if sign[e.kind] > 0 else 'red' }}">{{ e.amount|inr }}</b>
-    {% if user.boss %}<form method="post" action="/khata/entry/{{ e.id }}/delete" data-confirm="Delete this entry?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="small danger">Delete</button></form>{% endif %}
+  <div>
+    <div class="rows">
+    {% for e in entries %}
+    <div class="row">
+      <div class="grow"><b>{{ kinds[e.kind] }}</b><small>{{ e.entry_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
+      <b class="{{ 'green' if sign[e.kind] > 0 else 'red' }}">{{ e.amount|inr }}</b>
+      {% if user.boss %}<form method="post" action="/khata/entry/{{ e.id }}/delete" data-confirm="Delete this entry?">{{ ui.csrf(user) }}<button class="small danger">Delete</button></form>{% endif %}
+    </div>
+    {% else %}{{ ui.empty('No entries.', 'udhaar') }}{% endfor %}
+    </div>
+    <form method="post" action="/khata/{{ c.id }}/permanent">{{ ui.csrf(user) }}
+      <button>{{ 'Remove from permanent members' if c.permanent else 'Make permanent member' }}</button></form>
   </div>
 </div>
-{% else %}<p class="empty">No entries.</p>{% endfor %}
-<form method="post" action="/khata/{{ c.id }}/permanent"><input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <button>{{ 'Remove from permanent members' if c.permanent else 'Make permanent member' }}</button></form>
 {% endblock %}

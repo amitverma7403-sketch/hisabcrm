@@ -1,17 +1,20 @@
 {% extends "base.html" %}
+{% block heading %}Team report{% endblock %}
+{% block actions %}<form method="get" action="/team/report" data-nosave><input type="date" name="day" value="{{ day }}" onchange="this.form.submit()" aria-label="Day"></form>{% endblock %}
 {% block body %}
-<h1>Team report</h1>
-<form method="get" action="/team/report" class="search" data-nosave><input type="date" name="day" value="{{ day }}" onchange="this.form.submit()"></form>
+<div class="cols">
 {% for p in people %}
 <div class="box">
-  <div class="head"><b>{{ p.name }}</b><small>{{ p.added|length }} added · {{ p.sold|length }} sold · profit {{ p.profit|inr }}</small></div>
-  {% for o in p.added %}<a class="line" href="/orders/{{ o.id }}">Added: {{ o.model }} {{ o.variant }} · {{ o.amount|inr }}</a>{% endfor %}
-  {% for o in p.sold %}<a class="line" href="/orders/{{ o.id }}">Sold: {{ o.model }} {{ o.variant }} to {{ o.buyer }} · {{ o.sold_price|inr }} (profit {{ profit(o)|inr }})</a>{% endfor %}
+  <div class="box-head"><div class="item-cell"><span class="avatar">{{ p.name[:1] }}</span><b>{{ p.name }}</b></div>
+    <div><span class="chip">{{ p.added|length }} added</span> <span class="chip ok">{{ p.sold|length }} sold</span> <span class="chip {{ 'bad' if p.profit < 0 else 'ok' }}">Profit {{ p.profit|inr }}</span></div></div>
+  {% for o in p.added %}<a class="log" href="/orders/{{ o.id }}">Added: {{ o.model }} {{ o.variant }} · {{ o.amount|inr }}</a>{% endfor %}
+  {% for o in p.sold %}<a class="log" href="/orders/{{ o.id }}">Sold: {{ o.model }} {{ o.variant }} to {{ o.buyer }} · {{ o.sold_price|inr }} (profit {{ profit(o)|inr }})</a>{% endfor %}
   {% if p.activity %}
-  <details><summary>All activity ({{ p.activity|length }})</summary>
+  <details><summary class="log"><a>All activity ({{ p.activity|length }})</a></summary>
     {% for a in p.activity %}<small>{{ a.at[11:16] }} · {{ a.text }}</small>{% endfor %}
   </details>
   {% else %}<small>No activity on this day.</small>{% endif %}
 </div>
 {% endfor %}
+</div>
 {% endblock %}

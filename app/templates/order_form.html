@@ -1,70 +1,74 @@
 {% extends "base.html" %}
+{% block heading %}{{ 'Edit order' if order else 'Add order' }}{% endblock %}
 {% block body %}
-<h1>{{ 'Edit order' if order else 'Add order' }}</h1>
 {% set o = order %}
-<form method="post" action="{{ '/orders/%d/edit' % o.id if o else '/orders/new' }}" class="box">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <div class="choice">
-    <label><input type="radio" name="category" value="mobile" {{ 'checked' if cat == 'mobile' }}><span>Mobile</span></label>
-    <label><input type="radio" name="category" value="laptop" {{ 'checked' if cat == 'laptop' }}><span>Laptop</span></label>
-  </div>
-  <div data-show="category=laptop">
-    <label>GST
-      <select name="gst">
-        <option value="with" {{ 'selected' if o and o.gst == 'with' }}>With GST</option>
-        <option value="without" {{ 'selected' if o and o.gst == 'without' }}>Without GST</option>
+<form method="post" action="{{ '/orders/%d/edit' % o.id if o else '/orders/new' }}" class="form-page">
+  {{ ui.csrf(user) }}
+  <section class="box">
+    <h2>Product</h2>
+    <div class="choice">
+      <label><input type="radio" name="category" value="mobile" {{ 'checked' if cat == 'mobile' }}><span>{{ ui.icon('phone') }}Mobile</span></label>
+      <label><input type="radio" name="category" value="laptop" {{ 'checked' if cat == 'laptop' }}><span>{{ ui.icon('laptop') }}Laptop</span></label>
+    </div>
+    <div class="fields">
+      <label class="wide-m">Model name *<input name="model" value="{{ o.model if o }}" list="models" required></label>
+      <label class="wide-m">Variant<input name="variant" value="{{ o.variant if o }}" placeholder="8/256 GB Black"></label>
+      <label class="wide-m" data-show="category=laptop">GST
+        <select name="gst">
+          <option value="with" {{ 'selected' if o and o.gst == 'with' }}>With GST</option>
+          <option value="without" {{ 'selected' if o and o.gst == 'without' }}>Without GST</option>
+        </select></label>
+    </div>
+  </section>
+
+  <section class="box">
+    <h2>Purchase</h2>
+    <div class="fields">
+      <label>Amount ₹ *<input name="amount" inputmode="decimal" value="{{ o.amount|rupees if o }}" required></label>
+      <label>Order date *<input type="date" name="order_date" value="{{ o.order_date if o else today }}" required></label>
+      <label>Bought from<input name="platform" value="{{ o.platform if o }}" list="platforms"></label>
+      <label>Order ID<input name="order_ref" value="{{ o.order_ref if o }}"></label>
+      <label>Mobile no. used for order<input name="order_mobile" inputmode="tel" value="{{ o.order_mobile if o }}" list="mobiles"></label>
+      <label>Mail ID used<input name="order_email" type="email" value="{{ o.order_email if o }}" list="emails" autocapitalize="none"></label>
+      <label class="wide-m">Delivery date (expected)<input type="date" name="expected_date" value="{{ o.expected_date if o }}"></label>
+      <label class="wide-m">Note<input name="notes" value="{{ o.notes if o }}"></label>
+    </div>
+  </section>
+
+  <section class="box">
+    <h2>Payment</h2>
+    {% set manual = o and o.card_last4 and not o.card_id %}
+    <label>Card used
+      <select name="card_id">
+        <option value="">No card (UPI / cash / bank)</option>
+        {% for c in cards if c.active or (o and o.card_id == c.id) %}
+        <option value="{{ c.id }}" {{ 'selected' if o and o.card_id == c.id }}>{{ c.ref_name }} •••• {{ c.last4 }}</option>
+        {% endfor %}
+        <option value="other" {{ 'selected' if manual }}>Other card (type last 4 digits)</option>
       </select></label>
-  </div>
-  <label>Model name *<input name="model" value="{{ o.model if o }}" list="models" required></label>
-  <label>Variant<input name="variant" value="{{ o.variant if o }}" placeholder="8/256 GB Black"></label>
-  <div class="two">
-    <label>Amount ₹ *<input name="amount" inputmode="decimal" value="{{ o.amount|rupees if o }}" required></label>
-    <label>Order date *<input type="date" name="order_date" value="{{ o.order_date if o else today }}" required></label>
-  </div>
-  <div class="two">
-    <label>Bought from<input name="platform" value="{{ o.platform if o }}" list="platforms"></label>
-    <label>Order ID<input name="order_ref" value="{{ o.order_ref if o }}"></label>
-  </div>
-
-  {% set manual = o and o.card_last4 and not o.card_id %}
-  <label>Card used
-    <select name="card_id">
-      <option value="">No card (UPI / cash / bank)</option>
-      {% for c in cards if c.active or (o and o.card_id == c.id) %}
-      <option value="{{ c.id }}" {{ 'selected' if o and o.card_id == c.id }}>{{ c.ref_name }} •••• {{ c.last4 }}</option>
-      {% endfor %}
-      <option value="other" {{ 'selected' if manual }}>Other card (type last 4 digits)</option>
-    </select></label>
-  <div class="two" data-show="card_id=other">
-    <label>Last 4 digits<input name="other_last4" inputmode="numeric" maxlength="4" value="{{ o.card_last4 if manual }}"></label>
-    <label>Reference name<input name="other_ref" value="{{ o.card_ref if manual }}" placeholder="Papa HDFC"></label>
-  </div>
-
-  <div class="choice">
-    <label><input type="radio" name="pay_type" value="flat" {{ 'checked' if not o or o.pay_type == 'flat' }}><span>Flat (full)</span></label>
-    <label><input type="radio" name="pay_type" value="emi" {{ 'checked' if o and o.pay_type == 'emi' }}><span>EMI</span></label>
-  </div>
-  <div class="two" data-show="pay_type=emi">
-    <label>EMI months<input name="emi_months" inputmode="numeric" value="{{ o.emi_months or '' if o }}"></label>
-    <label>Per month ₹<input name="emi_amount" inputmode="decimal" value="{{ o.emi_amount|rupees if o }}"></label>
-  </div>
-
-  <label>Payment to card
-    <select name="card_status">
-      <option value="pending">Pending</option>
-      <option value="paid" {{ 'selected' if o and o.card_status == 'paid' }}>Done</option>
-    </select></label>
-  <div class="two">
-    <label>Card owner commission ₹<input name="commission" inputmode="decimal" value="{{ o.commission|rupees if o }}" placeholder="0"></label>
-    <label class="check"><input type="checkbox" name="commission_paid" value="1" {{ 'checked' if o and o.commission_paid }}> Commission given</label>
-  </div>
-  <div class="two">
-    <label>Mobile no. used for order<input name="order_mobile" inputmode="tel" value="{{ o.order_mobile if o }}" list="mobiles"></label>
-    <label>Mail ID used<input name="order_email" type="email" value="{{ o.order_email if o }}" list="emails" autocapitalize="none"></label>
-  </div>
-  <label>Delivery date (expected)<input type="date" name="expected_date" value="{{ o.expected_date if o }}"></label>
-  <label>Note<input name="notes" value="{{ o.notes if o }}"></label>
-  <button class="primary">Save order</button>
+    <div class="fields" data-show="card_id=other">
+      <label>Last 4 digits<input name="other_last4" inputmode="numeric" maxlength="4" value="{{ o.card_last4 if manual }}"></label>
+      <label>Reference name<input name="other_ref" value="{{ o.card_ref if manual }}" placeholder="Papa HDFC"></label>
+    </div>
+    <div class="choice">
+      <label><input type="radio" name="pay_type" value="flat" {{ 'checked' if not o or o.pay_type == 'flat' }}><span>Flat (full)</span></label>
+      <label><input type="radio" name="pay_type" value="emi" {{ 'checked' if o and o.pay_type == 'emi' }}><span>EMI</span></label>
+    </div>
+    <div class="fields" data-show="pay_type=emi">
+      <label>EMI months<input name="emi_months" inputmode="numeric" value="{{ o.emi_months or '' if o }}"></label>
+      <label>Per month ₹<input name="emi_amount" inputmode="decimal" value="{{ o.emi_amount|rupees if o }}"></label>
+    </div>
+    <div class="fields">
+      <label>Payment to card
+        <select name="card_status">
+          <option value="pending">Pending</option>
+          <option value="paid" {{ 'selected' if o and o.card_status == 'paid' }}>Done</option>
+        </select></label>
+      <label>Card owner commission ₹<input name="commission" inputmode="decimal" value="{{ o.commission|rupees if o }}" placeholder="0"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="commission_paid" value="1" {{ 'checked' if o and o.commission_paid }}> Commission already given</label>
+  </section>
+  <div class="save-bar"><button class="primary">Save order</button></div>
 </form>
 <datalist id="models">{% for v in models %}<option value="{{ v }}">{% endfor %}</datalist>
 <datalist id="platforms">{% for v in platforms %}<option value="{{ v }}">{% endfor %}</datalist>

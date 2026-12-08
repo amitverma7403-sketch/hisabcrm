@@ -1,0 +1,18 @@
+{% macro icon(name) %}<svg class="i" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>{% endmacro %}
+
+{% macro csrf(user) %}<input type="hidden" name="csrf" value="{{ user.csrf }}">{% endmacro %}
+
+{% macro stat(label, value, ico, href='', cls='', wide=false) %}
+<{{ 'a href="%s"'|format(href)|safe if href else 'div' }} class="stat {{ 'wide' if wide }}">
+  <span class="label">{{ label }} {{ icon(ico) }}</span><b class="{{ cls }}">{{ value }}</b>
+</{{ 'a' if href else 'div' }}>
+{% endmacro %}
+
+{% macro status(o) %}
+{% if o.sold_date %}<span class="chip ok">Sold</span>
+{% elif o.status == 'delivered' %}<span class="chip">In stock</span>
+{% elif o.status == 'cancelled' %}<span class="chip bad">Cancelled</span>
+{% else %}<span class="chip warn">Pending</span>{% endif %}
+{% endmacro %}
+
+{% macro empty(text, ico='box') %}<div class="empty">{{ icon(ico) }}{{ text }}</div>{% endmacro %}
