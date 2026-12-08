@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block body %}
+{% set serial_label = 'IMEI' if o.category == 'mobile' else 'Serial no' %}
+<h1>{{ o.model }} {{ o.variant }}</h1>
+<p><span class="tag">{{ 'Sold' if o.sold_date else {'ordered':'Pending delivery','delivered':'In stock','cancelled':'Cancelled'}[o.status] }}</span></p>
+
+<dl class="box">
+  <dt>Category</dt><dd>{{ o.category|title }}{% if o.category == 'laptop' %} · {{ 'With GST' if o.gst == 'with' else 'Without GST' }}{% endif %}</dd>
+  <dt>Amount</dt><dd>{{ o.amount|inr }}</dd>
+  <dt>Order date</dt><dd>{{ o.order_date|day }}</dd>
+  <dt>Bought from</dt><dd>{{ o.platform or '-' }} {{ o.order_ref }}</dd>
+  <dt>Card</dt><dd>{{ o.card_ref ~ ' •••• ' ~ o.card_last4 if o.card_last4 else 'No card' }}</dd>
+  <dt>Payment type</dt><dd>{% if o.pay_type == 'emi' %}EMI{% if o.emi_months %} · {{ o.emi_months }} months{% endif %}{% if o.emi_amount %} · {{ o.emi_amount|inr }}/month{% endif %}{% else %}Flat{% endif %}</dd>
+  {% if o.card_status != 'na' %}<dt>Card payment</dt><dd class="{{ 'red' if o.card_status == 'pending' else 'green' }}">{{ 'Pending' if o.card_status == 'pending' else 'Done' }}</dd>{% endif %}
+  {% if o.commission %}<dt>Commission</dt><dd>{{ o.commission|inr }} · {{ 'given' if o.commission_paid else 'not given' }}</dd>{% endif %}
+  <dt>Order mobile</dt><dd>{{ o.order_mobile or '-' }}</dd>
+  <dt>Mail ID</dt><dd>{{ o.order_email or '-' }}</dd>
+  <dt>Delivery date</dt><dd>{{ o.expected_date|day }}</dd>
+  {% if o.delivered_date %}<dt>Delivered on</dt><dd>{{ o.delivered_date|day }}</dd>{% endif %}
+  {% if o.serial %}<dt>{{ serial_label }}</dt><dd>{{ o.serial }} <button type="button" class="small" data-copy="{{ o.serial }}">Copy</button></dd>{% endif %}
+  {% if o.serial2 %}<dt>IMEI 2</dt><dd>{{ o.serial2 }} <button type="button" class="small" data-copy="{{ o.serial2 }}">Copy</button></dd>{% endif %}
+  {% if o.sold_date %}
+  <dt>Sold to</dt><dd>{{ o.buyer }} {{ o.buyer_mobile }}</dd>
+  <dt>Selling rate</dt><dd>{{ o.sold_price|inr }} on {{ o.sold_date|day }}</dd>
+  {% if user.boss %}<dt>Profit</dt><dd class="{{ 'red' if profit(o) < 0 else 'green' }}"><b>{{ profit(o)|inr }}</b></dd>{% endif %}
+  {% endif %}
+  {% if o.notes %}<dt>Note</dt><dd>{{ o.notes }}</dd>{% endif %}
+  <dt>Added by</dt><dd>{{ o.added_by }}</dd>
+</dl>
+
+{% if o.status == 'ordered' %}
+<details class="box">
+  <summary class="btn primary">Mark as delivered</summary>
+  <form method="post" action="/orders/{{ o.id }}/delivered">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label>{{ serial_label }} *<input name="serial" required autocapitalize="characters" {% if o.category == 'mobile' %}inputmode="numeric" placeholder="15 digits"{% endif %}></label>
+    {% if o.category == 'mobile' %}<label>IMEI 2 (optional)<input name="serial2" inputmode="numeric"></label>{% endif %}
+    <label>Delivered on<input type="date" name="delivered_date" value="{{ today }}"></label>
+    <button class="primary">Save as delivered</button>
+  </form>
+</details>
+<form method="post" action="/orders/{{ o.id }}/cancel" data-confirm="Mark this order as cancelled?">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Mark as cancelled</button>
+</form>
+{% endif %}
+
+{% if o.status == 'delivered' and not o.sold_date %}
+<details class="box">
+  <summary class="btn primary">Mark as sold</summary>
+  <form method="post" action="/orders/{{ o.id }}/sold">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label>Customer / shopkeeper name *<input name="buyer" list="buyers" required></label>
+    <label>Mobile no<input name="buyer_mobile" inputmode="tel"></label>
+    <label>Buyer is<select name="buyer_kind"><option value="customer">Customer</option><option value="shopkeeper">Shopkeeper</option></select></label>
+    <div class="two">
+      <label>Selling rate ₹ *<input name="price" inputmode="decimal" required></label>
+      <label>Received now ₹<input name="received" inputmode="decimal" placeholder="Blank = full"></label>
+    </div>
+    <label>Sold date<input type="date" name="sold_date" value="{{ today }}"></label>
+    <button class="primary">Save sale</button>
+  </form>
+</details>
+<datalist id="buyers">{% for c in contacts %}<option value="{{ c.name }}">{{ c.mobile }}</option>{% endfor %}</datalist>
+{% endif %}
+
+<div class="actions">
+  <a class="btn" href="/orders/{{ o.id }}/edit">Edit</a>
+  {% macro post(path, label, confirm='', cls='') %}
+  <form method="post" action="/orders/{{ o.id }}/{{ path }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+    <input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="{{ cls }}">{{ label }}</button>
+  </form>
+  {% endmacro %}
+  {% if o.sold_date %}{{ post('unsell', 'Undo sale', 'Remove this sale? Its udhaar entry is removed too.') }}
+  {% elif o.status != 'ordered' %}{{ post('restore', 'Move back to pending', 'Move back to pending? IMEI / serial will be cleared.') }}{% endif %}
+  {% if user.boss %}
+    {% if o.card_status != 'na' %}{{ post('toggle/card', 'Card payment: set ' ~ ('pending' if o.card_status == 'paid' else 'done')) }}{% endif %}
+    {% if o.commission %}{{ post('toggle/commission', 'Commission: set ' ~ ('not given' if o.commission_paid else 'given')) }}{% endif %}
+    {{ post('delete', 'Delete', 'Delete this order permanently?', 'danger') }}
+  {% endif %}
+</div>
+{% endblock %}

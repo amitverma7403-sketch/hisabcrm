@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="tabs">
+{% for key, label in [('ordered','Pending'),('stock','Catalog'),('sold','Sold'),('cancelled','Cancelled')] %}
+  <a href="/orders?view={{ key }}&cat={{ cat }}" class="{{ 'on' if view == key }}">{{ label }}</a>
+{% endfor %}
+</div>
+<form method="get" action="/orders" class="search" data-nosave>
+  <input type="hidden" name="view" value="{{ view }}">
+  <select name="cat" onchange="this.form.submit()">
+    <option value="">All</option>
+    <option value="mobile" {{ 'selected' if cat == 'mobile' }}>Mobiles</option>
+    <option value="laptop" {{ 'selected' if cat == 'laptop' }}>Laptops</option>
+  </select>
+  <input name="q" value="{{ q }}" placeholder="Model, IMEI, card, buyer…">
+  <button>Search</button>
+</form>
+<p class="summary">{{ orders|length }} item(s) · Buying {{ total|inr }}
+{% if view == 'sold' and user.boss %} · Profit <b class="{{ 'red' if total_profit < 0 else 'green' }}">{{ total_profit|inr }}</b>{% endif %}</p>
+{% for o in orders %}
+<a class="item" href="/orders/{{ o.id }}">
+  <div>
+    <b>{{ o.model }} {{ o.variant }}</b>
+    <small>{{ o.platform or '-' }}{% if o.category == 'laptop' %} · Laptop, {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}{% if o.card_last4 %} · {{ o.card_ref }} •{{ o.card_last4 }}{% endif %}</small>
+    {% if o.serial %}<small>{{ 'IMEI' if o.category == 'mobile' else 'S/N' }} {{ o.serial }}</small>{% endif %}
+    {% if view == 'sold' %}<small>To {{ o.buyer }}</small>{% endif %}
+    {% if user.boss %}<small>Added by {{ o.added_by }}</small>{% endif %}
+  </div>
+  <div class="right">
+    {% if view == 'sold' %}
+      <b>{{ o.sold_price|inr }}</b><small>{{ o.sold_date|day }}</small>
+      {% if user.boss %}<small class="{{ 'red' if profit(o) < 0 else 'green' }}">{{ profit(o)|inr }}</small>{% endif %}
+    {% else %}
+      <b>{{ o.amount|inr }}</b>
+      <small>{% if view == 'ordered' %}{{ 'Due ' ~ o.expected_date|day if o.expected_date else o.order_date|day }}{% elif view == 'stock' %}{{ o.delivered_date|day }}{% else %}{{ o.cancelled_date|day }}{% endif %}</small>
+      {% if o.card_status == 'pending' %}<span class="tag">card unpaid</span>{% endif %}
+    {% endif %}
+  </div>
+</a>
+{% else %}
+<p class="empty">Nothing here yet.</p>
+{% endfor %}
+{% endblock %}

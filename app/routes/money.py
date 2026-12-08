@@ -1,0 +1,169 @@
+"""Home dashboard, expenses, team report, Excel export, backup."""
+import io
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse, Response
+from openpyxl import Workbook
+from openpyxl.styles import Font
+
+from .. import db, jobs, telegram
+from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
+from ..util import (FormError, active_due, clean, inr, iso_date, log, need, next_due, now, paise, profit, today)
+from ..web import go, page
+from .khata import contacts_with_balance
+from .orders import SELECT, own
+
+router = APIRouter()
+
+
+def totals(user, start: str, end: str) -> dict:
+    where, args = own(user, "created_by")
+    sold_where, sold_args = own(user, "sold_by")
+    spent_where, spent_args = own(user, "created_by")
+    added = db.one(f"SELECT COUNT(*) n, COALESCE(SUM(amount),0) v FROM orders WHERE status!='cancelled' "
+                   f"AND order_date BETWEEN ? AND ? AND {where}", start, end, *args)
+    sold = db.one(f"SELECT COUNT(*) n, COALESCE(SUM(sold_price),0) v, "
+                  f"COALESCE(SUM(sold_price-amount-commission),0) p FROM orders "
+                  f"WHERE sold_date BETWEEN ? AND ? AND {sold_where}", start, end, *sold_args)
+    spent = db.one(f"SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE spent_date BETWEEN ? AND ? "
+                   f"AND {spent_where}", start, end, *spent_args)["v"]
+    return {"bought_n": added["n"], "bought": added["v"], "sold_n": sold["n"], "sold": sold["v"],
+            "profit": sold["p"], "spent": spent, "net": sold["p"] - spent}
+
+
+@router.get("/")
+def home(request: Request, user=Depends(current_user)):
+    day = today()
+    where, args = own(user, "created_by")
+    count = lambda cond: db.one(f"SELECT COUNT(*) n, COALESCE(SUM(amount),0) v FROM orders WHERE {cond} AND {where}", *args)
+    late = db.rows(f"{SELECT} WHERE o.status='ordered' AND o.expected_date!='' AND o.expected_date<? "
+                   f"AND {own(user)[0]} ORDER BY o.expected_date", day, *args)
+    due_cards = []
+    if user["boss"]:
+        on = now().date()
+        for card in db.rows("SELECT * FROM cards WHERE active=1 AND due_day IS NOT NULL"):
+            due = next_due(card["id"], card["due_day"], on)
+            if due and (due - on).days <= 7:
+                due_cards.append({"ref": card["ref_name"], "last4": card["last4"], "due": due.isoformat(),
+                                  "days": (due - on).days})
+        due_cards.sort(key=lambda c: c["days"])
+    people = contacts_with_balance(user)
+    return page(request, "home.html",
+                today_t=totals(user, day, day), month=totals(user, day[:8] + "01", day),
+                pending=count("status='ordered'"), stock=count("status='delivered' AND sold_date IS NULL"),
+                card_pending=count("card_status='pending' AND status!='cancelled'"), late=late, due_cards=due_cards,
+                lene=sum(c["balance"] for c in people if c["balance"] > 0),
+                dene=-sum(c["balance"] for c in people if c["balance"] < 0))
+
+
+@router.get("/expenses")
+def expenses(request: Request, month: str = "", user=Depends(current_user)):
+    month = month if len(month) == 7 else today()[:7]
+    where, args = own(user, "e.created_by")
+    found = db.rows(f"SELECT e.*, u.name AS by_name FROM expenses e JOIN users u ON u.id=e.created_by "
+                    f"WHERE substr(e.spent_date,1,7)=? AND {where} ORDER BY e.spent_date DESC, e.id DESC", month, *args)
+    names = [r[0] for r in db.rows(f"SELECT DISTINCT name FROM expenses e WHERE {where} ORDER BY name", *args)]
+    return page(request, "expenses.html", expenses=found, month=month, names=names,
+                total=sum(e["amount"] for e in found))
+
+
+@router.post("/expenses", dependencies=[Depends(check_csrf)])
+async def add_expense(request: Request, user=Depends(current_user)):
+    form = await request.form()
+    name = need(form, "name", "Expense name")
+    amount = paise(form.get("amount"))
+    date = iso_date(form.get("spent_date") or today())
+    with db.connect() as con:
+        con.execute("INSERT INTO expenses(name, amount, spent_date, note, created_by) VALUES(?,?,?,?,?)",
+                    (name, amount, date, clean(form, "note", 300), user["id"]))
+        log(con, user, f"Expense: {name} {inr(amount)}")
+    return go(f"/expenses?month={date[:7]}", "Expense saved")
+
+
+@router.post("/expenses/{expense_id}/delete", dependencies=[Depends(check_csrf)])
+def delete_expense(expense_id: int, user=Depends(current_user)):
+    row = db.one("SELECT * FROM expenses WHERE id=?", expense_id)
+    if not row or (not user["boss"] and row["created_by"] != user["id"]):
+        raise Forbidden()
+    with db.connect() as con:
+        con.execute("DELETE FROM expenses WHERE id=?", (expense_id,))
+        log(con, user, f"Deleted expense: {row['name']} {inr(row['amount'])}")
+    return go(f"/expenses?month={row['spent_date'][:7]}", "Expense deleted")
+
+
+@router.get("/team/report")
+def team_report(request: Request, day: str = "", user=Depends(boss_user)):
+    day = iso_date(day, required=False) or today()
+    people = []
+    for member in db.rows("SELECT * FROM users ORDER BY role, name"):
+        uid = member["id"]
+        entry = {
+            "name": member["name"], "role": member["role"],
+            "added": db.rows(f"{SELECT} WHERE o.created_by=? AND substr(o.created_at,1,10)=?", uid, day),
+            "sold": db.rows(f"{SELECT} WHERE o.sold_by=? AND o.sold_date=?", uid, day),
+            "activity": db.rows("SELECT * FROM activity WHERE user_id=? AND substr(at,1,10)=? ORDER BY id DESC",
+                                uid, day),
+        }
+        entry["profit"] = sum(profit(o) for o in entry["sold"])
+        if member["active"] or entry["activity"]:
+            people.append(entry)
+    return page(request, "report.html", people=people, day=day)
+
+
+def sheet(book, name, header, rows):
+    ws = book.create_sheet(name)
+    ws.append(header)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for row in rows:
+        ws.append(row)
+        for cell in ws[ws.max_row]:
+            if cell.data_type == "f":  # text starting with "=" must stay text
+                cell.data_type = "s"
+    for column in ws.columns:
+        ws.column_dimensions[column[0].column_letter].width = 18
+
+
+@router.get("/export.xlsx")
+def export(user=Depends(boss_user)):
+    book = Workbook()
+    book.remove(book.active)
+    money = lambda v: (v or 0) / 100
+    sheet(book, "Orders",
+          ["Order date", "Category", "GST", "Model", "Variant", "Platform", "Order ID", "Amount", "Card", "Last 4",
+           "Flat/EMI", "Order mobile", "Order email", "Card payment", "Commission", "Commission paid", "Status",
+           "Delivery date", "Delivered on", "IMEI / Serial", "IMEI 2", "Sold date", "Buyer", "Selling rate",
+           "Profit", "Added by"],
+          [[o["order_date"], o["category"], o["gst"], o["model"], o["variant"], o["platform"], o["order_ref"],
+            money(o["amount"]), o["card_ref"], o["card_last4"], o["pay_type"], o["order_mobile"], o["order_email"],
+            o["card_status"], money(o["commission"]), "yes" if o["commission_paid"] else "no",
+            "sold" if o["sold_date"] else o["status"], o["expected_date"], o["delivered_date"], o["serial"],
+            o["serial2"], o["sold_date"], o["buyer"], money(o["sold_price"]) if o["sold_date"] else None,
+            money(profit(o)) if o["sold_date"] else None, o["added_by"]]
+           for o in db.rows(f"{SELECT} ORDER BY o.order_date, o.id")])
+    sheet(book, "Expenses", ["Date", "Name", "Amount", "Note", "Added by"],
+          [[e["spent_date"], e["name"], money(e["amount"]), e["note"], e["by_name"]] for e in db.rows(
+              "SELECT e.*, u.name by_name FROM expenses e JOIN users u ON u.id=e.created_by ORDER BY spent_date")])
+    sheet(book, "Udhaar", ["Name", "Mobile", "Lene hain", "Dene hain"],
+          [[c["name"], c["mobile"], money(max(c["balance"], 0)), money(max(-c["balance"], 0))]
+           for c in contacts_with_balance(user)])
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return Response(buffer.getvalue(),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="hisab-{today()}.xlsx"'})
+
+
+@router.get("/backup.db")
+def backup(user=Depends(boss_user)):
+    path = jobs.make_backup()
+    return FileResponse(path, filename=path.name, media_type="application/octet-stream")
+
+
+@router.post("/telegram/test", dependencies=[Depends(check_csrf)])
+def telegram_test(user=Depends(boss_user)):
+    if not telegram.configured():
+        raise FormError("Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env, then restart")
+    if not telegram.send("✅ Hisab CRM is connected to this chat."):
+        raise FormError("Telegram did not accept the message. Check the token and chat id.")
+    return go("/more", "Test message sent")

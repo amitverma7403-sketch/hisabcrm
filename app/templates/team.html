@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Team</h1>
+<form method="post" action="/team" class="box">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <label>Name *<input name="name" required></label>
+  <div class="two">
+    <label>Username *<input name="username" autocapitalize="none" required></label>
+    <label>Password *<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+  </div>
+  <button class="primary">Add member</button>
+</form>
+{% for m in members %}
+<div class="box {{ 'off' if not m.active }}">
+  <b>{{ m.name }}</b> <small>@{{ m.username }} · {{ m.role }}{% if not m.active %} · access removed{% endif %}</small>
+  {% if m.role == 'staff' %}
+  <form method="post" action="/team/{{ m.id }}" class="search" data-nosave>
+    <input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="action" value="reset">
+    <input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button>Reset</button>
+  </form>
+  <form method="post" action="/team/{{ m.id }}" data-confirm="Change access for {{ m.name }}?">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <button class="{{ 'danger' if m.active }}">{{ 'Remove access' if m.active else 'Give access again' }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

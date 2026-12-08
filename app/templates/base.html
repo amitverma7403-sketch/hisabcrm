@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3d35">
+<title>{% block title %}Hisab CRM{% endblock %}</title>
+<link rel="manifest" href="/static/manifest.json">
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><a href="/" class="brand">Hisab</a>{% if user %}<span>{{ user.name }}{% if user.boss %} · Boss{% endif %}</span>{% endif %}</header>
+<main>
+{% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+{% block body %}{% endblock %}
+</main>
+{% if user %}
+{% set p = request.url.path %}
+<nav>
+  <a href="/" class="{{ 'on' if p == '/' }}">Home</a>
+  <a href="/orders" class="{{ 'on' if p.startswith('/orders') and p != '/orders/new' }}">Orders</a>
+  <a href="/orders/new" class="add {{ 'on' if p == '/orders/new' }}">+ Add</a>
+  <a href="/khata" class="{{ 'on' if p.startswith('/khata') }}">Udhaar</a>
+  <a href="/more" class="{{ 'on' if p in ['/more', '/team', '/expenses'] or p.startswith('/cards') or p.startswith('/team') }}">More</a>
+</nav>
+{% endif %}
+<script src="/static/app.js"></script>
+</body>
+</html>

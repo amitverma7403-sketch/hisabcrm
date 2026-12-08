@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Log in</h1>
+{% if no_users %}<div class="flash bad">No account yet. On the server run: <code>python manage.py boss</code></div>{% endif %}
+<form method="post" action="/login" class="box" data-nosave>
+  <label>Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
+  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary">Log in</button>
+</form>
+{% endblock %}

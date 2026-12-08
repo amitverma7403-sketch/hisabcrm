@@ -1,0 +1,130 @@
+import re
+
+from fastapi import APIRouter, Depends, Request
+
+from .. import db
+from ..security import boss_user, check_csrf, decrypt, encrypt
+from ..util import (FormError, active_due, bill_date_for, clean, log, need, next_due, now)
+from ..web import go, page
+
+router = APIRouter()
+
+
+def day_of_month(form, name, label):
+    value = clean(form, name)
+    if not value:
+        return None
+    if not value.isdecimal() or not 1 <= int(value) <= 31:
+        raise FormError(f"{label} must be a day from 1 to 31")
+    return int(value)
+
+
+def grouped(number: str) -> str:
+    if len(number) == 15:  # Amex
+        return f"{number[:4]} {number[4:10]} {number[10:]}"
+    return " ".join(number[i:i + 4] for i in range(0, len(number), 4))
+
+
+@router.get("/cards")
+def listing(request: Request, user=Depends(boss_user)):
+    on = now().date()
+    cards = []
+    for row in db.rows("SELECT * FROM cards ORDER BY active DESC, ref_name"):
+        card = dict(row)
+        card["number"] = decrypt(card.pop("number_enc"))
+        card["shown"] = grouped(card["number"])
+        sums = db.one(
+            "SELECT COALESCE(SUM(CASE WHEN card_status='pending' THEN amount END),0) pending, "
+            "COALESCE(SUM(CASE WHEN commission_paid=0 THEN commission END),0) commission "
+            "FROM orders WHERE card_id=? AND status!='cancelled'", card["id"])
+        card.update(pending=sums["pending"], commission=sums["commission"], due=None, days=None, soon=False)
+        if card["due_day"] and card["active"]:
+            due = next_due(card["id"], card["due_day"], on)
+            if due:
+                card.update(due=due.isoformat(), days=(due - on).days, soon=active_due(card["due_day"], on) == due)
+        cards.append(card)
+    cards.sort(key=lambda c: (not c["active"], c["days"] if c["days"] is not None else 999))
+    return page(request, "cards.html", cards=cards)
+
+
+@router.get("/cards/new")
+def new(request: Request, user=Depends(boss_user)):
+    return page(request, "card_form.html", card=None, number="")
+
+
+@router.get("/cards/{card_id}/edit")
+def edit(request: Request, card_id: int, user=Depends(boss_user)):
+    card = db.one("SELECT * FROM cards WHERE id=?", card_id)
+    if not card:
+        return go("/cards", err="Card not found")
+    return page(request, "card_form.html", card=card, number=grouped(decrypt(card["number_enc"])))
+
+
+async def save(request, user, card_id=None):
+    form = await request.form()
+    number = re.sub(r"[\s-]", "", clean(form, "number", 30))
+    if not re.fullmatch(r"\d{12,19}", number):
+        raise FormError("Card number must be 12 to 19 digits")
+    data = {
+        "ref_name": need(form, "ref_name", "Reference name"),
+        "holder": clean(form, "holder"), "bank": clean(form, "bank"),
+        "owner_type": clean(form, "owner_type", 20),
+        "number_enc": encrypt(number), "last4": number[-4:],
+        "bill_day": day_of_month(form, "bill_day", "Bill date"),
+        "due_day": day_of_month(form, "due_day", "Due date"),
+        "notes": clean(form, "notes", 500),
+        "active": 0 if form.get("inactive") else 1,
+    }
+    with db.connect() as con:
+        if card_id:
+            con.execute(f"UPDATE cards SET {','.join(f'{k}=?' for k in data)} WHERE id=?",
+                        [*data.values(), card_id])
+            con.execute("UPDATE orders SET card_ref=?, card_last4=? WHERE card_id=?",
+                        (data["ref_name"], data["last4"], card_id))
+        else:
+            con.execute(f"INSERT INTO cards({','.join(data)}) VALUES({','.join('?' * len(data))})",
+                        list(data.values()))
+        log(con, user, f"Saved card {data['ref_name']} ({data['last4']})")
+    return go("/cards", "Card saved")
+
+
+@router.post("/cards/new", dependencies=[Depends(check_csrf)])
+async def create(request: Request, user=Depends(boss_user)):
+    return await save(request, user)
+
+
+@router.post("/cards/{card_id}/edit", dependencies=[Depends(check_csrf)])
+async def update(request: Request, card_id: int, user=Depends(boss_user)):
+    return await save(request, user, card_id)
+
+
+@router.post("/cards/{card_id}/paid", dependencies=[Depends(check_csrf)])
+async def paid(request: Request, card_id: int, user=Depends(boss_user)):
+    form = await request.form()
+    card = db.one("SELECT * FROM cards WHERE id=?", card_id)
+    if not card or not card["due_day"]:
+        raise FormError("Add a due date to this card first")
+    due = next_due(card_id, card["due_day"], now().date())
+    if not due or due.isoformat() != form.get("due"):
+        raise FormError("This bill is already updated, please check again")
+    with db.connect() as con:
+        con.execute("INSERT OR IGNORE INTO card_paid VALUES(?,?,?)",
+                    (card_id, due.isoformat(), now().isoformat(timespec="seconds")))
+        if form.get("orders"):
+            # EMI orders stay pending: one bill does not clear them
+            upto = bill_date_for(card["bill_day"], due) if card["bill_day"] else now().date()
+            con.execute("UPDATE orders SET card_status='paid' WHERE card_id=? AND card_status='pending' "
+                        "AND pay_type='flat' AND status!='cancelled' AND order_date<=?", (card_id, upto.isoformat()))
+        log(con, user, f"Card bill paid: {card['ref_name']} (due {due.isoformat()})")
+    return go("/cards", f"{card['ref_name']} bill marked paid. No more reminders for this bill.")
+
+
+@router.post("/cards/{card_id}/delete", dependencies=[Depends(check_csrf)])
+def delete(card_id: int, user=Depends(boss_user)):
+    with db.connect() as con:
+        con.execute("UPDATE orders SET card_id=NULL WHERE card_id=?", (card_id,))
+        for table in ("card_paid", "reminder_log"):
+            con.execute(f"DELETE FROM {table} WHERE card_id=?", (card_id,))
+        con.execute("DELETE FROM cards WHERE id=?", (card_id,))
+        log(con, user, f"Deleted card #{card_id}")
+    return go("/cards", "Card deleted")

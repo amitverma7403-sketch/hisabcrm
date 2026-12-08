@@ -1,0 +1,65 @@
+import logging
+import threading
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import config, db, jobs, security
+from .routes import account, cards, khata, money, orders
+from .util import FormError
+from .web import go
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def create_app(run_jobs: bool = True) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app):
+        db.init()
+        stop = threading.Event()
+        if run_jobs:
+            jobs.start(stop)
+        yield
+        stop.set()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=config.ROOT / "app" / "static"), name="static")
+    for module in (account, orders, cards, khata, money):
+        app.include_router(module.router)
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return FileResponse(config.ROOT / "app" / "static" / "icon.svg")
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next):
+        response = await call_next(request)
+        if not request.url.path.startswith("/static"):
+            response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        return response
+
+    @app.exception_handler(security.NotLoggedIn)
+    def not_logged_in(request, exc):
+        return go("/login")
+
+    @app.exception_handler(security.Forbidden)
+    def forbidden(request, exc):
+        return PlainTextResponse("Not allowed", status_code=403)
+
+    @app.exception_handler(FormError)
+    def bad_form(request: Request, exc):
+        back = urlsplit(request.headers.get("referer") or "/")
+        query = "&".join(p for p in back.query.split("&") if p and not p.startswith(("msg=", "err=")))
+        path = "/" + back.path.lstrip("/")
+        return go(path + (f"?{query}" if query else ""), err=str(exc))
+
+    return app
+
+
+app = create_app()

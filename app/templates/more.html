@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>More</h1>
+<div class="menu">
+  <a href="/expenses">Expenses</a>
+  {% if user.boss %}
+  <a href="/cards">Credit cards</a>
+  <a href="/team/report">Team: who added and sold what</a>
+  <a href="/team">Team members and logins</a>
+  <a href="/export.xlsx">Download Excel</a>
+  <a href="/backup.db">Download backup</a>
+  {% endif %}
+</div>
+{% if user.boss %}
+<form method="post" action="/telegram/test" class="box">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <p>Telegram: <b class="{{ 'green' if telegram_ok else 'red' }}">{{ 'set up' if telegram_ok else 'not set up' }}</b></p>
+  <button>Send test message</button>
+</form>
+{% endif %}
+<details class="box">
+  <summary class="btn">Change my password</summary>
+  <form method="post" action="/password" data-nosave>
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label>Old password<input type="password" name="old" required></label>
+    <label>New password<input type="password" name="password" minlength="8" required></label>
+    <button class="primary">Change</button>
+  </form>
+</details>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Log out</button></form>
+{% endblock %}

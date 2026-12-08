@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Team report</h1>
+<form method="get" action="/team/report" class="search" data-nosave><input type="date" name="day" value="{{ day }}" onchange="this.form.submit()"></form>
+{% for p in people %}
+<div class="box">
+  <div class="head"><b>{{ p.name }}</b><small>{{ p.added|length }} added · {{ p.sold|length }} sold · profit {{ p.profit|inr }}</small></div>
+  {% for o in p.added %}<a class="line" href="/orders/{{ o.id }}">Added: {{ o.model }} {{ o.variant }} · {{ o.amount|inr }}</a>{% endfor %}
+  {% for o in p.sold %}<a class="line" href="/orders/{{ o.id }}">Sold: {{ o.model }} {{ o.variant }} to {{ o.buyer }} · {{ o.sold_price|inr }} (profit {{ profit(o)|inr }})</a>{% endfor %}
+  {% if p.activity %}
+  <details><summary>All activity ({{ p.activity|length }})</summary>
+    {% for a in p.activity %}<small>{{ a.at[11:16] }} · {{ a.text }}</small>{% endfor %}
+  </details>
+  {% else %}<small>No activity on this day.</small>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

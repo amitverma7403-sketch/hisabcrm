@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Expenses</h1>
+<form method="post" action="/expenses" class="box">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <label>Name *<input name="name" list="names" required placeholder="Rent, courier, tea…"></label>
+  <div class="two">
+    <label>Amount ₹ *<input name="amount" inputmode="decimal" required></label>
+    <label>Date<input type="date" name="spent_date" value="{{ today }}"></label>
+  </div>
+  <label>Note<input name="note"></label>
+  <button class="primary">Add expense</button>
+</form>
+<datalist id="names">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist>
+<form method="get" action="/expenses" class="search" data-nosave><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></form>
+<p class="summary">Total this month: <b>{{ total|inr }}</b></p>
+{% for e in expenses %}
+<div class="item">
+  <div><b>{{ e.name }}</b><small>{{ e.spent_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
+  <div class="right"><b>{{ e.amount|inr }}</b>
+    <form method="post" action="/expenses/{{ e.id }}/delete" data-confirm="Delete this expense?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="small danger">Delete</button></form></div>
+</div>
+{% else %}<p class="empty">No expenses in this month.</p>{% endfor %}
+{% endblock %}

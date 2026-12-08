@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="head"><h1>My cards</h1><a class="btn primary" href="/cards/new">+ Card</a></div>
+{% for c in cards %}
+<div class="box card {{ 'off' if not c.active }}">
+  <div class="head"><b>{{ c.ref_name }}</b><a href="/cards/{{ c.id }}/edit">Edit</a></div>
+  <small>{{ c.bank }}{% if c.holder %} · {{ c.holder }}{% endif %}{% if c.owner_type %} · {{ c.owner_type }}{% endif %}{% if not c.active %} · not in use{% endif %}</small>
+  <div class="number">
+    <code data-full="{{ c.shown }}" data-mask="•••• •••• •••• {{ c.last4 }}">•••• •••• •••• {{ c.last4 }}</code>
+    <button type="button" class="small" data-reveal>Show</button>
+    <button type="button" class="small primary" data-copy="{{ c.number }}">Copy</button>
+  </div>
+  <small>Bill date: {{ c.bill_day or '-' }} · Due date: {{ c.due_day or '-' }} (day of month)</small>
+  <small>Pending orders: <b>{{ c.pending|inr }}</b>{% if c.commission %} · Commission to give: <b>{{ c.commission|inr }}</b>{% endif %}</small>
+  {% if c.notes %}<small>{{ c.notes }}</small>{% endif %}
+  {% if c.due %}
+  <div class="due {{ 'soon' if c.soon }}">
+    <span>Next bill: <b>{{ c.due|day }}</b> ({% if c.days < 0 %}overdue{% elif c.days == 0 %}today{% else %}{{ c.days }} days{% endif %})</span>
+    <form method="post" action="/cards/{{ c.id }}/paid" data-confirm="Mark the {{ c.due|day }} bill of {{ c.ref_name }} as paid?">
+      <input type="hidden" name="csrf" value="{{ user.csrf }}">
+      <input type="hidden" name="due" value="{{ c.due }}">
+      <label class="check"><input type="checkbox" name="orders" value="1" checked> Also mark flat orders on this bill as paid</label>
+      <button>Mark bill paid</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<p class="empty">No cards saved.</p>
+{% endfor %}
+{% endblock %}

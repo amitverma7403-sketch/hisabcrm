@@ -1,0 +1,89 @@
+import sqlite3
+from contextlib import contextmanager
+
+from . import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
+  password TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff', active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS sessions(
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, csrf TEXT NOT NULL, expires TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cards(
+  id INTEGER PRIMARY KEY, ref_name TEXT NOT NULL, holder TEXT, bank TEXT, owner_type TEXT,
+  number_enc BLOB, last4 TEXT NOT NULL, bill_day INTEGER, due_day INTEGER, notes TEXT,
+  active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS card_paid(
+  card_id INTEGER NOT NULL, due_date TEXT NOT NULL, paid_at TEXT NOT NULL,
+  PRIMARY KEY(card_id, due_date));
+CREATE TABLE IF NOT EXISTS reminder_log(
+  card_id INTEGER NOT NULL, due_date TEXT NOT NULL, slot TEXT NOT NULL,
+  PRIMARY KEY(card_id, due_date, slot));
+CREATE TABLE IF NOT EXISTS contacts(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, mobile TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'customer', permanent INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS orders(
+  id INTEGER PRIMARY KEY,
+  category TEXT NOT NULL, gst TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, variant TEXT,
+  platform TEXT, order_ref TEXT, amount INTEGER NOT NULL, order_date TEXT NOT NULL,
+  card_id INTEGER, card_ref TEXT, card_last4 TEXT,
+  pay_type TEXT NOT NULL DEFAULT 'flat', emi_months INTEGER, emi_amount INTEGER,
+  order_mobile TEXT, order_email TEXT,
+  card_status TEXT NOT NULL DEFAULT 'pending',
+  commission INTEGER NOT NULL DEFAULT 0, commission_paid INTEGER NOT NULL DEFAULT 0,
+  expected_date TEXT, notes TEXT,
+  status TEXT NOT NULL DEFAULT 'ordered',
+  delivered_date TEXT, delivered_by INTEGER, serial TEXT, serial2 TEXT,
+  cancelled_date TEXT,
+  buyer_id INTEGER, sold_price INTEGER, sold_date TEXT, sold_by INTEGER,
+  created_by INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS khata(
+  id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL,
+  entry_date TEXT NOT NULL, note TEXT, order_id INTEGER, created_by INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS expenses(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount INTEGER NOT NULL, spent_date TEXT NOT NULL,
+  note TEXT, created_by INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS activity(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, at TEXT NOT NULL, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+def db_path():
+    return config.data_dir() / "crm.db"
+
+
+@contextmanager
+def connect():
+    con = sqlite3.connect(db_path(), timeout=15)
+    con.row_factory = sqlite3.Row
+    try:
+        yield con
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def init():
+    with connect() as con:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.executescript(SCHEMA)
+
+
+def rows(sql, *args):
+    with connect() as con:
+        return con.execute(sql, args).fetchall()
+
+
+def one(sql, *args):
+    with connect() as con:
+        return con.execute(sql, args).fetchone()
+
+
+def run(sql, *args):
+    with connect() as con:
+        return con.execute(sql, args).lastrowid
