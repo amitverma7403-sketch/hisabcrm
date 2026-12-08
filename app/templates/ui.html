@@ -1,4 +1,4 @@
-{% macro icon(name) %}<svg class="i" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>{% endmacro %}
+{% macro icon(name) %}<svg class="i" aria-hidden="true"><use href="/static/icons.svg?v={{ v }}#{{ name }}"/></svg>{% endmacro %}
 
 {% macro csrf(user) %}<input type="hidden" name="csrf" value="{{ user.csrf }}">{% endmacro %}
 
@@ -14,5 +14,7 @@
 {% elif o.status == 'cancelled' %}<span class="chip bad">Cancelled</span>
 {% else %}<span class="chip warn">Pending</span>{% endif %}
 {% endmacro %}
+
+{% macro type_icon(category) %}{{ icon({'laptop': 'laptop', 'mobile': 'phone'}.get(category, 'box')) }}{% endmacro %}
 
 {% macro empty(text, ico='box') %}<div class="empty">{{ icon(ico) }}{{ text }}</div>{% endmacro %}

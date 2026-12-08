@@ -21,9 +21,10 @@ document.addEventListener("click", (event) => {
   }
   const reveal = event.target.closest("[data-reveal]");
   if (reveal) {
-    const code = reveal.closest(".plastic").querySelector("code");
     const show = reveal.textContent === "Show";
-    code.textContent = show ? code.dataset.full : code.dataset.mask;
+    reveal.closest(".plastic").querySelectorAll("code[data-full]").forEach((code) => {
+      code.textContent = show ? code.dataset.full : code.dataset.mask;
+    });
     reveal.textContent = show ? "Hide" : "Show";
   }
 });
@@ -50,7 +51,11 @@ const SKIP = ["csrf", "password", "old", "number"];
 document.addEventListener("submit", (event) => {
   const form = event.target;
   if (form.dataset.confirm && !confirm(form.dataset.confirm)) return event.preventDefault();
-  if (form.method !== "post" || "nosave" in form.dataset) return;
+  if (form.method === "get") {
+    event.preventDefault();
+    return visit(new URL(form.getAttribute("action"), location.href) + "?" + new URLSearchParams(new FormData(form)));
+  }
+  if ("nosave" in form.dataset) return;
   const values = {};
   new FormData(form).forEach((value, key) => { if (!SKIP.includes(key)) values[key] = value; });
   try {
@@ -86,5 +91,119 @@ document.addEventListener("click", (event) => {
     try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch (e) {}
   }
   const row = event.target.closest("tr[data-href]");
-  if (row && !event.target.closest("a,button,form")) location.href = row.dataset.href;
+  if (row && !event.target.closest("a,button,form,input,label,.tick")) visit(row.dataset.href);
+});
+
+// ---- switch pages without reloading ----
+const pages = new Map(); // address -> HTML already fetched (memory only)
+let typed = false;
+let latest = 0;
+
+const cacheable = (url) => !new URL(url, location.href).pathname.startsWith("/cards");
+
+async function fetchPage(url) {
+  const response = await fetch(url, { credentials: "same-origin" });
+  const type = response.headers.get("content-type") || "";
+  if (!response.ok || !type.includes("text/html") || new URL(response.url).pathname === "/login") throw new Error();
+  const page = { html: await response.text(), url: response.url, at: Date.now() };
+  if (cacheable(url)) pages.set(url, page);
+  return page;
+}
+
+function render(page) {
+  const next = new DOMParser().parseFromString(page.html, "text/html");
+  next.querySelectorAll("script").forEach((script) => script.remove());
+  const side = document.querySelector(".side");
+  const sideScroll = side ? side.scrollTop : 0;
+  document.title = next.title;
+  document.body.innerHTML = next.body.innerHTML;
+  if (document.querySelector(".side")) document.querySelector(".side").scrollTop = sideScroll;
+  typed = false;
+  refresh();
+}
+
+async function visit(target, push = true) {
+  const url = new URL(target, location.href).href;
+  const mine = ++latest;
+  const known = pages.get(url);
+  if (push) history.pushState({}, "", url);
+  if (known) {
+    render(known); // show at once, then check for newer data
+    if (push) scrollTo(0, 0);
+  } else document.body.classList.add("loading");
+  try {
+    const fresh = await fetchPage(url);
+    if (mine !== latest) return;
+    if (fresh.url !== url) history.replaceState({}, "", fresh.url);
+    if (!known) {
+      render(fresh);
+      if (push) scrollTo(0, 0);
+    } else if (fresh.html !== known.html && !typed) render(fresh);
+  } catch (e) {
+    if (mine === latest) location.href = url;
+  }
+}
+
+function softLink(event) {
+  const link = event.target.closest("a[href]");
+  if (!link || link.origin !== location.origin || link.target || link.hasAttribute("download")) return null;
+  if (/\.(xlsx|db)$|^\/(login|static)/.test(link.pathname) || link.getAttribute("href").startsWith("#")) return null;
+  return link;
+}
+
+document.addEventListener("click", (event) => {
+  if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+  const link = softLink(event);
+  if (!link) return;
+  event.preventDefault();
+  visit(link.href);
+});
+
+// start fetching as soon as a finger or mouse is on a link
+function warm(event) {
+  const link = softLink(event);
+  if (!link || !cacheable(link.href)) return;
+  const known = pages.get(link.href);
+  if (!known || Date.now() - known.at > 15000) fetchPage(link.href).catch(() => {});
+}
+document.addEventListener("touchstart", warm, { passive: true });
+document.addEventListener("mouseover", warm);
+document.addEventListener("input", () => (typed = true));
+addEventListener("popstate", () => visit(location.href, false));
+
+// ---- bulk sell, card matching ----
+document.addEventListener("change", (event) => {
+  if (event.target.matches("[data-check-all]")) {
+    document.querySelectorAll("[data-pick]").forEach((box) => (box.checked = event.target.checked));
+  }
+  if (event.target.matches("[data-pick]")) {
+    document.querySelectorAll(`[data-pick][value="${event.target.value}"]`).forEach((box) => (box.checked = event.target.checked));
+  }
+  if (event.target.matches("[data-pick], [data-check-all]")) {
+    const count = new Set([...document.querySelectorAll("[data-pick]:checked")].map((box) => box.value)).size;
+    document.querySelector("[data-picked]").textContent = `${count} selected`;
+    document.querySelector("[data-bulk-button]").disabled = !count;
+  }
+});
+
+document.addEventListener("input", (event) => {
+  const field = event.target;
+  if (field.matches("[data-same-rate]")) document.querySelectorAll("[data-rate]").forEach((rate) => (rate.value = field.value));
+  if (field.matches("[data-same-rate], [data-rate]")) {
+    const total = [...document.querySelectorAll("[data-rate]")].reduce((sum, rate) => sum + (parseFloat(rate.value.replace(/,/g, "")) || 0), 0);
+    document.querySelector("[data-total]").textContent = "₹" + total.toLocaleString("en-IN");
+  }
+  // typing the last 4 digits of a saved card selects that card
+  if (field.matches("[data-match-card]") && field.value.length === 4) {
+    const saved = field.form.querySelectorAll(`input[name="card_id"][data-last4="${CSS.escape(field.value)}"]`);
+    if (saved.length === 1) {
+      saved[0].checked = true;
+      refresh();
+      saved[0].nextElementSibling.scrollIntoView({ block: "center" });
+    }
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.matches("[data-filter]")) event.preventDefault();
 });

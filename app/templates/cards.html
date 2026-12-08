@@ -7,9 +7,11 @@
 {% for c in cards %}
 <div class="box {{ 'off' if not c.active }}">
   <div class="plastic t{{ c.id % 3 }}">
-    <div class="line"><div><b>{{ c.ref_name }}</b><small>{{ c.bank }}{% if c.holder %} · {{ c.holder }}{% endif %}</small></div><small>{{ c.owner_type }}{% if not c.active %} · not in use{% endif %}</small></div>
+    <div class="line"><div><b>{{ c.ref_name }}</b><small>{{ c.bank }}</small></div><small>{{ c.owner_type }}{% if not c.active %} · not in use{% endif %}</small></div>
     <div class="number"><code data-full="{{ c.shown }}" data-mask="•••• •••• •••• {{ c.last4 }}">•••• •••• •••• {{ c.last4 }}</code></div>
-    <div class="line">
+    <div class="line meta">
+      <span><small>Valid thru</small><code>{{ c.expiry or '--/--' }}</code></span>
+      <span><small>CVV</small><code data-full="{{ c.cvv or '-' }}" data-mask="{{ '•••' if c.cvv else '-' }}">{{ '•••' if c.cvv else '-' }}</code></span>
       <button type="button" class="small" data-reveal>Show</button>
       <button type="button" class="small" data-copy="{{ c.number }}">Copy number</button>
     </div>

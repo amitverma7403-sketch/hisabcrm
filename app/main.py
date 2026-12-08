@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from . import config, db, jobs, security
 from .routes import account, cards, khata, money, orders
@@ -37,12 +38,17 @@ def create_app(run_jobs: bool = True) -> FastAPI:
     @app.middleware("http")
     async def headers(request: Request, call_next):
         response = await call_next(request)
-        if not request.url.path.startswith("/static"):
+        path = request.url.path
+        if not path.startswith("/static"):
             response.headers["Cache-Control"] = "no-store"
+        elif "v" in request.query_params or path.startswith("/static/fonts/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         return response
+
+    app.add_middleware(GZipMiddleware, minimum_size=800)
 
     @app.exception_handler(security.NotLoggedIn)
     def not_logged_in(request, exc):

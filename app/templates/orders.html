@@ -10,10 +10,11 @@
   </div>
   <form method="get" action="/orders" class="search" data-nosave>
     <input type="hidden" name="view" value="{{ view }}">
-    <select name="cat" onchange="this.form.submit()" aria-label="Category">
+    <select name="cat" onchange="this.form.requestSubmit()" aria-label="Category">
       <option value="">All</option>
       <option value="mobile" {{ 'selected' if cat == 'mobile' }}>Mobiles</option>
       <option value="laptop" {{ 'selected' if cat == 'laptop' }}>Laptops</option>
+      <option value="other" {{ 'selected' if cat == 'other' }}>Others</option>
     </select>
     <input name="q" value="{{ q }}" placeholder="Model, IMEI, card, buyer…" aria-label="Search">
     <button>Search</button>
@@ -22,10 +23,18 @@
 <p class="summary">{{ orders|length }} item(s) · Buying {{ total|inr }}
 {% if view == 'sold' and user.boss %} · Profit <b class="{{ 'red' if total_profit < 0 else 'green' }}">{{ total_profit|inr }}</b>{% endif %}</p>
 
+{% set pick = view == 'stock' %}
 {% if not orders %}<div class="rows">{{ ui.empty('Nothing here yet.') }}</div>{% else %}
+{% if pick %}
+<form id="bulk" method="get" action="/orders/bulk-sell" class="bulk" data-nosave>
+  <label class="check"><input type="checkbox" data-check-all> Select all</label>
+  <span data-picked>0 selected</span>
+  <button class="primary" data-bulk-button disabled>Sell selected</button>
+</form>
+{% endif %}
 <div class="table-wrap desktop-only"><table>
   <thead><tr>
-    <th>Item</th><th>Bought from</th><th>Card</th>
+    {% if pick %}<th></th>{% endif %}<th>Item</th><th>Bought from</th><th>Card</th>
     {% if view in ['stock','sold'] %}<th>IMEI / Serial</th>{% endif %}
     <th>{{ {'ordered':'Delivery date','stock':'Delivered','sold':'Sold on','cancelled':'Cancelled on'}[view] }}</th>
     <th class="num">Amount</th>
@@ -34,7 +43,8 @@
   <tbody>
   {% for o in orders %}
   <tr data-href="/orders/{{ o.id }}">
-    <td><div class="item-cell"><span class="type">{{ ui.icon('laptop' if o.category == 'laptop' else 'phone') }}</span>
+    {% if pick %}<td class="tick"><input type="checkbox" name="id" value="{{ o.id }}" form="bulk" data-pick aria-label="Select {{ o.model }}"></td>{% endif %}
+    <td><div class="item-cell"><span class="type">{{ ui.type_icon(o.category) }}</span>
       <div><a href="/orders/{{ o.id }}">{{ o.model }}</a><small>{{ o.variant }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}</small>{% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}</div></div></td>
     <td>{{ o.platform or '-' }}<small>{{ o.order_ref }}</small></td>
     <td>{% if o.card_last4 %}{{ o.card_ref }}<small class="mono">•••• {{ o.card_last4 }}</small>{% if o.card_status == 'pending' %}<span class="chip warn">Unpaid</span>{% endif %}{% else %}<span class="muted">No card</span>{% endif %}</td>
@@ -50,8 +60,10 @@
 
 <div class="rows mobile-only">
 {% for o in orders %}
+<div class="pick-row">
+{% if pick %}<label class="tick"><input type="checkbox" name="id" value="{{ o.id }}" form="bulk" data-pick aria-label="Select {{ o.model }}"></label>{% endif %}
 <a class="row" href="/orders/{{ o.id }}">
-  <span class="type">{{ ui.icon('laptop' if o.category == 'laptop' else 'phone') }}</span>
+  <span class="type">{{ ui.type_icon(o.category) }}</span>
   <div class="grow">
     <b>{{ o.model }} {{ o.variant }}</b>
     <small>{{ o.platform or '-' }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}{% if o.card_last4 %} · {{ o.card_ref }} •{{ o.card_last4 }}{% endif %}</small>
@@ -70,6 +82,7 @@
     {% endif %}
   </div>
 </a>
+</div>
 {% endfor %}
 </div>
 {% endif %}

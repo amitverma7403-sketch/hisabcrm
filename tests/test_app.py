@@ -176,3 +176,87 @@ def test_dates():
     assert util.active_due(1, date(2027, 1, 30)) == date(2027, 2, 1)
     assert util.active_due(31, date(2027, 1, 1)) == date(2026, 12, 31)
     assert util.inr(12345678900) == "₹12,34,56,789"
+
+
+def test_other_category_and_typed_site(site):
+    login, _ = site
+    boss = login("boss")
+    order = add_order(boss, category="other", model="Watch", platform="__other__", platform_other="Reliance")
+    row = db.one("SELECT * FROM orders WHERE id=?", order)
+    assert (row["category"], row["platform"]) == ("other", "Reliance")
+    boss.submit(f"/orders/{order}/delivered", serial="ab-12")
+    assert db.one("SELECT serial FROM orders WHERE id=?", order)["serial"] == "AB12"
+    assert "<option >Reliance</option>" in boss.get("/orders/new").text
+
+
+def test_duplicate(site):
+    login, _ = site
+    boss = login("boss")
+    card = add_card(boss)
+    order = add_order(boss)
+    boss.submit(f"/orders/{order}/duplicate", copies="3", card_id=str(card["id"]), pay_type="emi", amount="")
+    rows = db.rows("SELECT * FROM orders WHERE id!=?", order)
+    assert len(rows) == 3
+    assert {(r["card_last4"], r["pay_type"], r["amount"], r["status"], r["card_status"]) for r in rows} \
+        == {("1234", "emi", 5000000, "ordered", "pending")}
+    assert "err=" in boss.submit(f"/orders/{order}/duplicate", copies="500").headers["location"]
+
+
+def test_bulk_sell(site):
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    ids = []
+    for n in range(3):
+        ids.append(add_order(boss))
+        boss.submit(f"/orders/{ids[-1]}/delivered", serial=f"35693803564380{n}")
+    query = "&".join(f"id={i}" for i in ids)
+    assert "Sell 3 item" in boss.get(f"/orders/bulk-sell?{query}").text
+    assert ravi.get(f"/orders/bulk-sell?{query}").status_code == 403
+    data = {f"price_{i}": "52000" for i in ids}
+    boss.submit("/orders/bulk-sell", id=ids, buyer="Sharma", buyer_mobile="98", received="100000", **data)
+    assert db.one("SELECT COUNT(*) n FROM orders WHERE sold_date IS NOT NULL")["n"] == 3
+    assert db.one("SELECT COUNT(*) n FROM contacts")["n"] == 1
+    assert db.one("SELECT SUM(amount) v FROM khata")["v"] == (156000 - 100000) * 100
+    assert "err=" in boss.submit("/orders/bulk-sell", id=ids, buyer="Again", **data).headers["location"]
+
+
+def test_principal_goes_down_with_expenses(site):
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    boss.submit("/expenses", name="Old", amount="999")
+    boss.submit("/khata/principal", amount="1,00,000")
+    ravi.submit("/expenses", name="Tea", amount="100")
+    boss.submit("/expenses", name="Rent", amount="5000")
+    assert util.principal() == (100000 - 5100) * 100
+    assert "₹94,900" in boss.get("/khata").text and "₹94,900" in boss.get("/expenses").text
+    assert "principal" not in ravi.get("/khata").text.lower() and "principal" not in ravi.get("/expenses").text.lower()
+    assert ravi.submit("/khata/principal", amount="1").status_code == 403
+    boss.submit("/khata/contact", name="Mohan", entry="dene", amount="700")
+    assert "₹700" in boss.get("/khata").text and "Mujhe dene" not in boss.get("/").text
+
+
+def test_card_expiry_cvv(site):
+    login, _ = site
+    boss = login("boss")
+    boss.submit("/cards/new", ref_name="Amit HDFC", number="4111111111111234", expiry="8/2029", cvv="987")
+    card = db.one("SELECT * FROM cards")
+    assert card["expiry"] == "08/29" and b"987" != card["cvv_enc"]
+    page = boss.get("/cards").text
+    assert 'data-full="987" data-mask="•••">•••<' in page and 'data-copy="4111111111111234"' in page
+    again = boss.submit("/cards/new", ref_name="Twice", number="4111 1111 1111 1234")
+    assert "already" in again.headers["location"]
+    assert "987" not in boss.get("/orders/new").text
+
+
+def test_old_database_is_upgraded(tmp_path, monkeypatch):
+    import sqlite3
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    old = sqlite3.connect(tmp_path / "crm.db")
+    old.executescript("CREATE TABLE cards(id INTEGER PRIMARY KEY, ref_name TEXT, last4 TEXT);"
+                      "CREATE TABLE expenses(id INTEGER PRIMARY KEY, name TEXT, amount INTEGER);"
+                      "INSERT INTO cards VALUES(1,'Keep me','1111');")
+    old.commit()
+    old.close()
+    db.init()
+    db.init()
+    assert db.one("SELECT ref_name, expiry, cvv_enc FROM cards")["ref_name"] == "Keep me"

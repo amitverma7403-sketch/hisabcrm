@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block heading %}Expenses{% endblock %}
 {% block body %}
+<div class="stats {{ 'two' if user.boss else 'one' }}">
+  {{ ui.stat('Expenses this month' if month == today[:7] else 'Expenses in ' ~ month, total|inr, 'wallet') }}
+  {% if user.boss %}{{ ui.stat('Total principal', principal|inr if principal is not none else 'Set in Udhaar', 'udhaar', '/khata', 'red' if principal is not none and principal < 0 else '') }}{% endif %}
+</div>
 <div class="cols form-left">
   <form method="post" action="/expenses" class="box">
     {{ ui.csrf(user) }}
@@ -9,14 +13,10 @@
       <label>Amount ₹ *<input name="amount" inputmode="decimal" required></label>
       <label>Date<input type="date" name="spent_date" value="{{ today }}"></label>
     </div>
-    <label>Note<input name="note"></label>
     <button class="primary block">Add expense</button>
   </form>
   <div>
-    <div class="toolbar">
-      <span>Total this month: <b>{{ total|inr }}</b></span>
-      <form method="get" action="/expenses" data-nosave><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" aria-label="Month"></form>
-    </div>
+    <form method="get" action="/expenses" class="month" data-nosave><input type="month" name="month" value="{{ month }}" onchange="this.form.requestSubmit()" aria-label="Month"></form>
     <div class="rows">
     {% for e in expenses %}
     <div class="row">

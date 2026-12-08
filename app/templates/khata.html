@@ -1,29 +1,43 @@
 {% extends "base.html" %}
 {% block heading %}Udhaar{% endblock %}
 {% block body %}
-<div class="stats">
-  {{ ui.stat('Mujhe lene hain', lene|inr, 'udhaar', cls='green') }}
-  {{ ui.stat('Mujhe dene hain', dene|inr, 'udhaar', cls='red') }}
+<div class="stats {{ 'three' if user.boss else 'two' }}">
+  {{ ui.stat('Mujhe lene hain', lene|inr, 'download', cls='green') }}
+  {{ ui.stat('Mujhe dene hain', dene|inr, 'wallet', cls='red') }}
+  {% if user.boss %}{{ ui.stat('Total principal', principal|inr if principal is not none else 'Not set', 'udhaar', cls='red' if principal is not none and principal < 0 else '') }}{% endif %}
 </div>
 <div class="cols form-left">
-  <details class="box">
-    <summary class="btn primary block">{{ ui.icon('plus') }}Add person</summary>
-    <form method="post" action="/khata/contact">
+  <div>
+    <form method="post" action="/khata/contact" class="box">
       {{ ui.csrf(user) }}
-      <label>Name *<input name="name" required></label>
-      <label>Mobile no<input name="mobile" inputmode="tel"></label>
-      <label>Type<select name="kind"><option value="customer">Customer</option><option value="shopkeeper">Shopkeeper</option><option value="family">Family</option><option value="friend">Friend</option><option value="other">Other</option></select></label>
-      <label class="check"><input type="checkbox" name="permanent" value="1" checked> Permanent member (always show)</label>
+      <div class="fields">
+        <label class="full">Name *<input name="name" required></label>
+        <label class="full">Mobile no<input name="mobile" inputmode="tel"></label>
+        <label>Type<select name="entry"><option value="lene">Lene hain</option><option value="dene">Dene hain</option></select></label>
+        <label>Amount ₹<input name="amount" inputmode="decimal"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="permanent" value="1"> Permanent member</label>
       <button class="primary block">Save</button>
     </form>
-  </details>
+    {% if user.boss %}
+    <details class="box">
+      <summary class="btn block">{{ 'Change principal' if principal is not none else 'Set principal' }}</summary>
+      <form method="post" action="/khata/principal">
+        {{ ui.csrf(user) }}
+        <label>Money you have now ₹<input name="amount" inputmode="decimal" required></label>
+        <small>Expenses you add after saving are subtracted from this.</small>
+        <button class="primary block">Save principal</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
   <div>
     <input class="filter" data-filter placeholder="Search name or mobile" aria-label="Search">
     <div class="rows">
     {% for c in contacts %}
     <a class="row" href="/khata/{{ c.id }}" data-row>
       <span class="avatar">{{ c.name[:1] }}</span>
-      <div class="grow"><b>{{ c.name }}{% if c.permanent %} ★{% endif %}</b><small>{{ c.mobile or 'no mobile' }} · {{ c.kind }}</small></div>
+      <div class="grow"><b>{{ c.name }}{% if c.permanent %} ★{% endif %}</b><small>{{ c.mobile or 'no mobile' }}</small></div>
       <div class="end">
         <b class="{{ 'green' if c.balance > 0 else 'red' if c.balance < 0 }}">{{ c.balance|abs|inr }}</b>
         <small>{{ 'lene hain' if c.balance > 0 else 'dene hain' if c.balance < 0 else 'clear' }}</small>

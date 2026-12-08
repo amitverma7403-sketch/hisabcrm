@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Request
 
 from .. import db
 from ..security import Forbidden, boss_user, check_csrf, current_user
-from ..util import FormError, clean, inr, iso_date, log, need, paise, today
+from ..util import FormError, clean, inr, iso_date, log, need, now, paise, principal, today
 from ..web import go, page
 
 router = APIRouter()
@@ -39,18 +39,35 @@ def listing(request: Request, show: str = "", user=Depends(current_user)):
     everyone = contacts_with_balance(user)
     shown = everyone if show == "all" else [c for c in everyone if c["balance"] or c["permanent"]]
     return page(request, "khata.html", contacts=shown, show=show,
+                principal=principal() if user["boss"] else None,
                 lene=sum(c["balance"] for c in everyone if c["balance"] > 0),
                 dene=-sum(c["balance"] for c in everyone if c["balance"] < 0))
 
 
 @router.post("/khata/contact", dependencies=[Depends(check_csrf)])
 async def add_contact(request: Request, user=Depends(current_user)):
+    """Add a person, optionally with the first amount."""
     form = await request.form()
+    name = need(form, "name", "Name")
+    amount = paise(form.get("amount"), required=False)
+    kind = "dene" if form.get("entry") == "dene" else "lene"
     with db.connect() as con:
-        contact = find_or_create_contact(con, need(form, "name", "Name"), clean(form, "mobile", 20),
-                                         clean(form, "kind", 20) or "customer", user,
+        contact = find_or_create_contact(con, name, clean(form, "mobile", 20), "other", user,
                                          1 if form.get("permanent") else 0)
-    return go(f"/khata/{contact}", "Saved")
+        if amount:
+            con.execute("INSERT INTO khata(contact_id, kind, amount, entry_date, created_by) VALUES(?,?,?,?,?)",
+                        (contact, kind, amount, today(), user["id"]))
+            log(con, user, f"Udhaar: {KINDS[kind]} {inr(amount)} - {name}")
+    return go("/khata", "Saved")
+
+
+@router.post("/khata/principal", dependencies=[Depends(check_csrf)])
+async def set_principal(request: Request, user=Depends(boss_user)):
+    amount = paise((await request.form()).get("amount"), "Principal")
+    with db.connect() as con:
+        con.execute("INSERT OR REPLACE INTO meta VALUES('principal', ?)", (f"{amount}|{now().isoformat()}",))
+        log(con, user, f"Principal set to {inr(amount)}")
+    return go("/khata", "Principal saved")
 
 
 def get_contact(contact_id, user):

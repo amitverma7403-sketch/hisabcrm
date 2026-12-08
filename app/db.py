@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
 
+NEW_COLUMNS = [("cards", "expiry", "TEXT"), ("cards", "cvv_enc", "BLOB"), ("expenses", "created_at", "TEXT")]
+
+
 def db_path():
     return config.data_dir() / "crm.db"
 
@@ -72,6 +75,9 @@ def init():
     with connect() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        for table, column, kind in NEW_COLUMNS:  # upgrades an older database in place
+            if column not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
 
 def rows(sql, *args):

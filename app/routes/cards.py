@@ -25,6 +25,20 @@ def grouped(number: str) -> str:
     return " ".join(number[i:i + 4] for i in range(0, len(number), 4))
 
 
+def saved_cards(except_id=0):
+    return db.rows("SELECT ref_name, last4 FROM cards WHERE id!=? ORDER BY ref_name", except_id)
+
+
+def read_expiry(form) -> str:
+    value = clean(form, "expiry", 10).replace(" ", "")
+    if not value:
+        return ""
+    match = re.fullmatch(r"(\d{1,2})[/-]?(\d{2}|20\d{2})", value)
+    if not match or not 1 <= int(match[1]) <= 12:
+        raise FormError("Expiry must be like 08/29")
+    return f"{int(match[1]):02d}/{match[2][-2:]}"
+
+
 @router.get("/cards")
 def listing(request: Request, user=Depends(boss_user)):
     on = now().date()
@@ -33,6 +47,7 @@ def listing(request: Request, user=Depends(boss_user)):
         card = dict(row)
         card["number"] = decrypt(card.pop("number_enc"))
         card["shown"] = grouped(card["number"])
+        card["cvv"] = decrypt(card.pop("cvv_enc"))
         sums = db.one(
             "SELECT COALESCE(SUM(CASE WHEN card_status='pending' THEN amount END),0) pending, "
             "COALESCE(SUM(CASE WHEN commission_paid=0 THEN commission END),0) commission "
@@ -49,7 +64,7 @@ def listing(request: Request, user=Depends(boss_user)):
 
 @router.get("/cards/new")
 def new(request: Request, user=Depends(boss_user)):
-    return page(request, "card_form.html", card=None, number="")
+    return page(request, "card_form.html", card=None, number="", cvv="", saved=saved_cards())
 
 
 @router.get("/cards/{card_id}/edit")
@@ -57,7 +72,8 @@ def edit(request: Request, card_id: int, user=Depends(boss_user)):
     card = db.one("SELECT * FROM cards WHERE id=?", card_id)
     if not card:
         return go("/cards", err="Card not found")
-    return page(request, "card_form.html", card=card, number=grouped(decrypt(card["number_enc"])))
+    return page(request, "card_form.html", card=card, number=grouped(decrypt(card["number_enc"])),
+                cvv=decrypt(card["cvv_enc"]), saved=saved_cards(card_id))
 
 
 async def save(request, user, card_id=None):
@@ -65,9 +81,16 @@ async def save(request, user, card_id=None):
     number = re.sub(r"[\s-]", "", clean(form, "number", 30))
     if not re.fullmatch(r"\d{12,19}", number):
         raise FormError("Card number must be 12 to 19 digits")
+    cvv = clean(form, "cvv", 8)
+    if cvv and not re.fullmatch(r"\d{3,4}", cvv):
+        raise FormError("CVV must be 3 or 4 digits")
+    for other in db.rows("SELECT ref_name, number_enc FROM cards WHERE id!=?", card_id or 0):
+        if decrypt(other["number_enc"]) == number:
+            raise FormError(f"This card is already added as {other['ref_name']}")
     data = {
+        "expiry": read_expiry(form), "cvv_enc": encrypt(cvv) if cvv else None,
         "ref_name": need(form, "ref_name", "Reference name"),
-        "holder": clean(form, "holder"), "bank": clean(form, "bank"),
+        "bank": clean(form, "bank"),
         "owner_type": clean(form, "owner_type", 20),
         "number_enc": encrypt(number), "last4": number[-4:],
         "bill_day": day_of_month(form, "bill_day", "Bill date"),

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block heading %}Team report{% endblock %}
-{% block actions %}<form method="get" action="/team/report" data-nosave><input type="date" name="day" value="{{ day }}" onchange="this.form.submit()" aria-label="Day"></form>{% endblock %}
+{% block actions %}<form method="get" action="/team/report" data-nosave><input type="date" name="day" value="{{ day }}" onchange="this.form.requestSubmit()" aria-label="Day"></form>{% endblock %}
 {% block body %}
 <div class="cols">
 {% for p in people %}

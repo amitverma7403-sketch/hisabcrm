@@ -8,8 +8,8 @@
 <title>{% block title %}Hisab CRM{% endblock %}</title>
 <link rel="manifest" href="/static/manifest.json">
 <link rel="icon" href="/static/icon.svg">
-<link rel="stylesheet" href="/static/style.css?v=2">
-<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css?v={{ v }}">
+<script src="/static/theme.js?v={{ v }}"></script>
 </head>
 <body>
 {% if user %}
@@ -66,6 +66,6 @@
 {% else %}
 {% block guest %}{% endblock %}
 {% endif %}
-<script src="/static/app.js?v=2"></script>
+<script src="/static/app.js?v={{ v }}"></script>
 </body>
 </html>

@@ -130,5 +130,15 @@ def log(con, user, text):
                 (user["id"], now().isoformat(timespec="seconds"), text))
 
 
+def principal():
+    """Money in hand: the amount the boss last saved, minus every expense added after that."""
+    saved = db.one("SELECT value FROM meta WHERE key='principal'")
+    if not saved:
+        return None
+    amount, since = saved["value"].split("|")
+    spent = db.one("SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE created_at > ?", since)["v"]
+    return int(amount) - spent
+
+
 def profit(order) -> int:
     return (order["sold_price"] or 0) - order["amount"] - (order["commission"] or 0)

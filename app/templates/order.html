@@ -2,7 +2,7 @@
 {% block heading %}{{ o.model }} {{ o.variant }}{% endblock %}
 {% block actions %}<a class="btn" href="/orders/{{ o.id }}/edit">Edit</a>{% endblock %}
 {% block body %}
-{% set serial_label = 'IMEI' if o.category == 'mobile' else 'Serial no' %}
+{% set serial_label = {'mobile': 'IMEI', 'laptop': 'Serial no'}.get(o.category, 'IMEI / Serial') %}
 {% macro post(path, label, confirm='', cls='') %}
 <form method="post" action="/orders/{{ o.id }}/{{ path }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
   {{ ui.csrf(user) }}<button class="block {{ cls }}">{{ label }}</button>
@@ -19,7 +19,7 @@
       <dt>Order date</dt><dd>{{ o.order_date|day }}</dd>
       <dt>Bought from</dt><dd>{{ o.platform or '-' }} {{ o.order_ref }}</dd>
       <dt>Card</dt><dd>{{ o.card_ref ~ ' •••• ' ~ o.card_last4 if o.card_last4 else 'No card' }}</dd>
-      <dt>Payment type</dt><dd>{% if o.pay_type == 'emi' %}EMI{% if o.emi_months %} · {{ o.emi_months }} months{% endif %}{% if o.emi_amount %} · {{ o.emi_amount|inr }}/month{% endif %}{% else %}Flat{% endif %}</dd>
+      <dt>Payment mode</dt><dd>{{ 'EMI' if o.pay_type == 'emi' else 'Flat' }}</dd>
       {% if o.card_status != 'na' %}<dt>Card payment</dt><dd class="{{ 'red' if o.card_status == 'pending' else 'green' }}">{{ 'Pending' if o.card_status == 'pending' else 'Done' }}</dd>{% endif %}
       {% if o.commission %}<dt>Commission</dt><dd>{{ o.commission|inr }} · {{ 'given' if o.commission_paid else 'not given' }}</dd>{% endif %}
       <dt>Order mobile</dt><dd>{{ o.order_mobile or '-' }}</dd>
@@ -69,6 +69,25 @@
     </details>
     <datalist id="buyers">{% for c in contacts %}<option value="{{ c.name }}">{{ c.mobile }}</option>{% endfor %}</datalist>
     {% endif %}
+
+    <details class="box">
+      <summary class="btn block">Duplicate order</summary>
+      <form method="post" action="/orders/{{ o.id }}/duplicate">
+        {{ ui.csrf(user) }}
+        <label>How many copies? *<input name="copies" type="number" inputmode="numeric" min="1" max="50" value="1" required></label>
+        <label>Card
+          <select name="card_id">
+            <option value="same">Same ({{ o.card_ref ~ ' •••• ' ~ o.card_last4 if o.card_last4 else 'No card' }})</option>
+            {% if o.card_last4 %}<option value="">No card</option>{% endif %}
+            {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}
+          </select></label>
+        <div class="fields">
+          <label>Payment mode<select name="pay_type"><option value="">Same</option><option value="flat">Flat</option><option value="emi">EMI</option></select></label>
+          <label>Amount ₹<input name="amount" inputmode="decimal" placeholder="Same"></label>
+        </div>
+        <button class="primary block">Make copies</button>
+      </form>
+    </details>
 
     {% if o.sold_date %}{{ post('unsell', 'Undo sale', 'Remove this sale? Its udhaar entry is removed too.') }}
     {% elif o.status != 'ordered' %}{{ post('restore', 'Move back to pending', 'Move back to pending? IMEI / serial will be cleared.') }}{% endif %}

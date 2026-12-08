@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block heading %}Sell {{ items|length }} item(s){% endblock %}
+{% block body %}
+<form method="post" action="/orders/bulk-sell" class="form-page">
+  {{ ui.csrf(user) }}
+  <section class="box">
+    <h2>Buyer</h2>
+    <div class="fields">
+      <label class="wide-m">Customer / shopkeeper name *<input name="buyer" list="buyers" required></label>
+      <label class="wide-m">Mobile no<input name="buyer_mobile" inputmode="tel"></label>
+      <label>Buyer is<select name="buyer_kind"><option value="shopkeeper">Shopkeeper</option><option value="customer">Customer</option></select></label>
+      <label>Sold date<input type="date" name="sold_date" value="{{ today }}"></label>
+    </div>
+  </section>
+  <section class="box">
+    <div class="box-head"><h2>Rates</h2><label class="inline">Same rate for all ₹ <input inputmode="decimal" data-same-rate></label></div>
+    {% for o in items %}
+    <div class="rate-row">
+      <input type="hidden" name="id" value="{{ o.id }}">
+      <div><b>{{ o.model }} {{ o.variant }}</b><small class="mono">{{ o.serial }}</small><small>Bought {{ o.amount|inr }}</small></div>
+      <input name="price_{{ o.id }}" inputmode="decimal" placeholder="Selling rate ₹" required data-rate aria-label="Selling rate">
+    </div>
+    {% endfor %}
+    <p class="total">Total: <b data-total>₹0</b></p>
+    <label>Received now ₹<input name="received" inputmode="decimal" placeholder="Blank = full payment"></label>
+  </section>
+  <div class="save-bar"><button class="primary">Save sale</button></div>
+</form>
+<datalist id="buyers">{% for c in contacts %}<option value="{{ c.name }}">{{ c.mobile }}</option>{% endfor %}</datalist>
+{% endblock %}

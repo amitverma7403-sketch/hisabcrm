@@ -9,7 +9,7 @@ from openpyxl.styles import Font
 
 from .. import db, jobs, telegram
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
-from ..util import (FormError, active_due, clean, inr, iso_date, log, need, next_due, now, paise, profit, today)
+from ..util import (FormError, active_due, principal, clean, inr, iso_date, log, need, next_due, now, paise, profit, today)
 from ..web import go, page
 from .khata import contacts_with_balance
 from .orders import SELECT, own
@@ -34,11 +34,18 @@ def totals(user, start: str, end: str) -> dict:
 
 def last_days(user, count=14) -> list:
     days = [(now().date() - timedelta(days=i)).isoformat() for i in reversed(range(count))]
-    values = [totals(user, d, d) for d in days]
-    top = max(max(v["bought"], v["sold"]) for v in values) or 1
-    return [{"date": d, "bought": v["bought"], "sold": v["sold"],
-             "bought_h": round(v["bought"] * 100 / top), "sold_h": round(v["sold"] * 100 / top)}
-            for d, v in zip(days, values)]
+
+    def per_day(column, value, user_column, extra="1=1"):
+        where, args = own(user, user_column)
+        return dict(db.rows(f"SELECT {column}, SUM({value}) FROM orders WHERE {column}>=? AND {extra} "
+                            f"AND {where} GROUP BY {column}", days[0], *args))
+
+    bought = per_day("order_date", "amount", "created_by", "status!='cancelled'")
+    sold = per_day("sold_date", "sold_price", "sold_by")
+    top = max([bought.get(d, 0) for d in days] + [sold.get(d, 0) for d in days]) or 1
+    return [{"date": d, "bought": bought.get(d, 0), "sold": sold.get(d, 0),
+             "bought_h": round(bought.get(d, 0) * 100 / top), "sold_h": round(sold.get(d, 0) * 100 / top)}
+            for d in days]
 
 
 @router.get("/")
@@ -57,13 +64,14 @@ def home(request: Request, user=Depends(current_user)):
                 due_cards.append({"ref": card["ref_name"], "last4": card["last4"], "due": due.isoformat(),
                                   "days": (due - on).days})
         due_cards.sort(key=lambda c: c["days"])
-    people = contacts_with_balance(user)
+    commission = db.one("SELECT COALESCE(SUM(CASE WHEN commission_paid=0 THEN commission END),0) pending, "
+                        "COALESCE(SUM(CASE WHEN commission_paid=1 THEN commission END),0) given "
+                        f"FROM orders WHERE status!='cancelled' AND {where}", *args)
     return page(request, "home.html", chart=last_days(user),
                 today_t=totals(user, day, day), month=totals(user, day[:8] + "01", day),
                 pending=count("status='ordered'"), stock=count("status='delivered' AND sold_date IS NULL"),
-                card_pending=count("card_status='pending' AND status!='cancelled'"), late=late, due_cards=due_cards,
-                lene=sum(c["balance"] for c in people if c["balance"] > 0),
-                dene=-sum(c["balance"] for c in people if c["balance"] < 0))
+                card_pending=count("card_status='pending' AND status!='cancelled'"), late=late,
+                due_cards=due_cards, commission=commission)
 
 
 @router.get("/expenses")
@@ -74,6 +82,7 @@ def expenses(request: Request, month: str = "", user=Depends(current_user)):
                     f"WHERE substr(e.spent_date,1,7)=? AND {where} ORDER BY e.spent_date DESC, e.id DESC", month, *args)
     names = [r[0] for r in db.rows(f"SELECT DISTINCT name FROM expenses e WHERE {where} ORDER BY name", *args)]
     return page(request, "expenses.html", expenses=found, month=month, names=names,
+                principal=principal() if user["boss"] else None,
                 total=sum(e["amount"] for e in found))
 
 
@@ -84,8 +93,8 @@ async def add_expense(request: Request, user=Depends(current_user)):
     amount = paise(form.get("amount"))
     date = iso_date(form.get("spent_date") or today())
     with db.connect() as con:
-        con.execute("INSERT INTO expenses(name, amount, spent_date, note, created_by) VALUES(?,?,?,?,?)",
-                    (name, amount, date, clean(form, "note", 300), user["id"]))
+        con.execute("INSERT INTO expenses(name, amount, spent_date, note, created_by, created_at) VALUES(?,?,?,?,?,?)",
+                    (name, amount, date, clean(form, "note", 300), user["id"], now().isoformat()))
         log(con, user, f"Expense: {name} {inr(amount)}")
     return go(f"/expenses?month={date[:7]}", "Expense saved")
 

@@ -2,13 +2,20 @@
 {% block heading %}{{ 'Edit card' if card else 'Add card' }}{% endblock %}
 {% block body %}
 <div class="form-page">
+{% if saved %}
+<section class="box">
+  <h2>Already added</h2>
+  <div class="tags">{% for c in saved %}<span class="chip">{{ c.ref_name }} •••• {{ c.last4 }}</span>{% endfor %}</div>
+</section>
+{% endif %}
 <form method="post" action="{{ '/cards/%d/edit' % card.id if card else '/cards/new' }}" class="box">
   {{ ui.csrf(user) }}
   <div class="fields">
-    <label class="wide-m">Reference name *<input name="ref_name" value="{{ card.ref_name if card }}" placeholder="Papa HDFC" required></label>
+    <label class="wide-m">Reference name *<input name="ref_name" value="{{ card.ref_name if card }}" placeholder="Amit HDFC" required></label>
     <label class="wide-m">Card number *<input class="mono" name="number" value="{{ number }}" inputmode="numeric" autocomplete="off" required pattern="[0-9 \-]{12,25}"></label>
-    <label>Bank<input name="bank" value="{{ card.bank if card }}"></label>
-    <label>Card holder<input name="holder" value="{{ card.holder if card }}"></label>
+    <label>Expiry (MM/YY)<input class="mono" name="expiry" value="{{ card.expiry or '' if card }}" inputmode="numeric" placeholder="08/29" autocomplete="off" maxlength="7"></label>
+    <label>CVV<input class="mono" name="cvv" value="{{ cvv }}" inputmode="numeric" autocomplete="off" maxlength="4"></label>
+    <label class="full">Bank<input name="bank" value="{{ card.bank if card }}"></label>
     <label class="full">Whose card
       <select name="owner_type">
         {% for v in ['Self', 'Family', 'Friend'] %}<option {{ 'selected' if card and card.owner_type == v }}>{{ v }}</option>{% endfor %}

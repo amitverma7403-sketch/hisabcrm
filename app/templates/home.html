@@ -2,18 +2,19 @@
 {% block heading %}Dashboard{% endblock %}
 {% block actions %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
-<div class="stats">
+<div class="stats {{ 'four' if user.boss else 'three' }}">
   {{ ui.stat('Bought today (%d)'|format(today_t.bought_n), today_t.bought|inr, 'box') }}
   {{ ui.stat('Sold today (%d)'|format(today_t.sold_n), today_t.sold|inr, 'sold') }}
   {{ ui.stat('Expenses today', today_t.spent|inr, 'wallet', '/expenses') }}
   {% if user.boss %}{{ ui.stat('Profit today', today_t.profit|inr, 'report', cls='red' if today_t.profit < 0 else 'green') }}{% endif %}
 </div>
-<div class="stats">
+<div class="stats {{ 'four' if user.boss else 'two' }}">
   {{ ui.stat('Pending delivery (%d)'|format(pending.n), pending.v|inr, 'clock', '/orders?view=ordered') }}
   {{ ui.stat('In stock (%d)'|format(stock.n), stock.v|inr, 'box', '/orders?view=stock') }}
-  {{ ui.stat('Mujhe lene hain', lene|inr, 'udhaar', '/khata', 'green') }}
-  {{ ui.stat('Mujhe dene hain', dene|inr, 'udhaar', '/khata', 'red') }}
-  {% if user.boss %}{{ ui.stat('Card payment pending (%d)'|format(card_pending.n), card_pending.v|inr, 'card', '/cards', wide=true) }}{% endif %}
+  {% if user.boss %}
+  {{ ui.stat('Commission pending', commission.pending|inr, 'user', '/cards', 'red' if commission.pending else '') }}
+  {{ ui.stat('Commission given', commission.given|inr, 'sold', cls='green') }}
+  {% endif %}
 </div>
 
 <div class="cols wide-left">
@@ -44,7 +45,7 @@
   </div>
   <div>
     {% if user.boss %}
-    <h2 class="summary">Card bills in the next 7 days</h2>
+    <h2 class="summary">Card bills in 7 days · Pending on cards {{ card_pending.v|inr }}</h2>
     <div class="rows">
       {% for c in due_cards %}
       <a class="row" href="/cards"><span class="type">{{ ui.icon('card') }}</span>
@@ -57,7 +58,7 @@
     <h2 class="summary">Late deliveries</h2>
     <div class="rows">
       {% for o in late %}
-      <a class="row" href="/orders/{{ o.id }}"><span class="type">{{ ui.icon('laptop' if o.category == 'laptop' else 'phone') }}</span>
+      <a class="row" href="/orders/{{ o.id }}"><span class="type">{{ ui.type_icon(o.category) }}</span>
         <div class="grow"><b>{{ o.model }} {{ o.variant }}</b><small>{{ o.platform or '-' }} {{ o.order_ref }}</small></div>
         <span class="chip bad">{{ o.expected_date|day }}</span>
       </a>

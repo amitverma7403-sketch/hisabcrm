@@ -9,6 +9,7 @@
     <div class="choice">
       <label><input type="radio" name="category" value="mobile" {{ 'checked' if cat == 'mobile' }}><span>{{ ui.icon('phone') }}Mobile</span></label>
       <label><input type="radio" name="category" value="laptop" {{ 'checked' if cat == 'laptop' }}><span>{{ ui.icon('laptop') }}Laptop</span></label>
+      <label><input type="radio" name="category" value="other" {{ 'checked' if cat == 'other' }}><span>{{ ui.icon('box') }}Other</span></label>
     </div>
     <div class="fields">
       <label class="wide-m">Model name *<input name="model" value="{{ o.model if o }}" list="models" required></label>
@@ -26,8 +27,14 @@
     <div class="fields">
       <label>Amount ₹ *<input name="amount" inputmode="decimal" value="{{ o.amount|rupees if o }}" required></label>
       <label>Order date *<input type="date" name="order_date" value="{{ o.order_date if o else today }}" required></label>
-      <label>Bought from<input name="platform" value="{{ o.platform if o }}" list="platforms"></label>
+      <label>Bought from
+        <select name="platform">
+          <option value="">Select</option>
+          {% for p in platforms %}<option {{ 'selected' if o and o.platform == p }}>{{ p }}</option>{% endfor %}
+          <option value="__other__">Other (type name)</option>
+        </select></label>
       <label>Order ID<input name="order_ref" value="{{ o.order_ref if o }}"></label>
+      <label class="full" data-show="platform=__other__">Site / shop name<input name="platform_other" placeholder="Reliance Digital, local shop…"></label>
       <label>Mobile no. used for order<input name="order_mobile" inputmode="tel" value="{{ o.order_mobile if o }}" list="mobiles"></label>
       <label>Mail ID used<input name="order_email" type="email" value="{{ o.order_email if o }}" list="emails" autocapitalize="none"></label>
       <label class="wide-m">Delivery date (expected)<input type="date" name="expected_date" value="{{ o.expected_date if o }}"></label>
@@ -38,25 +45,25 @@
   <section class="box">
     <h2>Payment</h2>
     {% set manual = o and o.card_last4 and not o.card_id %}
-    <label>Card used
-      <select name="card_id">
-        <option value="">No card (UPI / cash / bank)</option>
-        {% for c in cards if c.active or (o and o.card_id == c.id) %}
-        <option value="{{ c.id }}" {{ 'selected' if o and o.card_id == c.id }}>{{ c.ref_name }} •••• {{ c.last4 }}</option>
-        {% endfor %}
-        <option value="other" {{ 'selected' if manual }}>Other card (type last 4 digits)</option>
-      </select></label>
+    {% set shown = cards|selectattr('active')|list %}
+    {% if o and o.card_id and not (shown|selectattr('id', 'equalto', o.card_id)|list) %}{% set shown = cards|list %}{% endif %}
+    <div class="label">Card used</div>
+    {% if shown|length > 4 %}<input class="filter" data-filter placeholder="Search card by name or last 4 digits" aria-label="Search card">{% endif %}
+    <div class="picks">
+      <label><input type="radio" name="card_id" value="" {{ 'checked' if not o or not o.card_last4 }}><span>No card<small>UPI / cash / bank</small></span></label>
+      {% for c in shown %}
+      <label data-row><input type="radio" name="card_id" value="{{ c.id }}" data-last4="{{ c.last4 }}" {{ 'checked' if o and o.card_id == c.id }}><span>{{ c.ref_name }}<small class="mono">•••• {{ c.last4 }}</small></span></label>
+      {% endfor %}
+      <label><input type="radio" name="card_id" value="other" {{ 'checked' if manual }}><span>Other card<small>type last 4 digits</small></span></label>
+    </div>
     <div class="fields" data-show="card_id=other">
-      <label>Last 4 digits<input name="other_last4" inputmode="numeric" maxlength="4" value="{{ o.card_last4 if manual }}"></label>
-      <label>Reference name<input name="other_ref" value="{{ o.card_ref if manual }}" placeholder="Papa HDFC"></label>
+      <label>Last 4 digits<input name="other_last4" inputmode="numeric" maxlength="4" value="{{ o.card_last4 if manual }}" data-match-card></label>
+      <label>Reference name<input name="other_ref" value="{{ o.card_ref if manual }}" placeholder="Amit HDFC"></label>
     </div>
+    <div class="label">Payment mode</div>
     <div class="choice">
-      <label><input type="radio" name="pay_type" value="flat" {{ 'checked' if not o or o.pay_type == 'flat' }}><span>Flat (full)</span></label>
+      <label><input type="radio" name="pay_type" value="flat" {{ 'checked' if not o or o.pay_type == 'flat' }}><span>Flat</span></label>
       <label><input type="radio" name="pay_type" value="emi" {{ 'checked' if o and o.pay_type == 'emi' }}><span>EMI</span></label>
-    </div>
-    <div class="fields" data-show="pay_type=emi">
-      <label>EMI months<input name="emi_months" inputmode="numeric" value="{{ o.emi_months or '' if o }}"></label>
-      <label>Per month ₹<input name="emi_amount" inputmode="decimal" value="{{ o.emi_amount|rupees if o }}"></label>
     </div>
     <div class="fields">
       <label>Payment to card
@@ -71,7 +78,6 @@
   <div class="save-bar"><button class="primary">Save order</button></div>
 </form>
 <datalist id="models">{% for v in models %}<option value="{{ v }}">{% endfor %}</datalist>
-<datalist id="platforms">{% for v in platforms %}<option value="{{ v }}">{% endfor %}</datalist>
 <datalist id="mobiles">{% for v in mobiles %}<option value="{{ v }}">{% endfor %}</datalist>
 <datalist id="emails">{% for v in emails %}<option value="{{ v }}">{% endfor %}</datalist>
 {% endblock %}

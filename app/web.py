@@ -8,7 +8,9 @@ from . import config, util
 
 templates = Jinja2Templates(directory=str(config.ROOT / "app" / "templates"))
 templates.env.filters.update(inr=util.inr, rupees=util.rupees, day=util.nice_date)
-templates.env.globals.update(profit=util.profit)
+# changes whenever a static file changes, so browsers can cache them for a long time
+VERSION = str(int(max(f.stat().st_mtime for f in (config.ROOT / "app" / "static").glob("*.*"))))
+templates.env.globals.update(profit=util.profit, v=VERSION)
 
 
 def page(request: Request, name: str, **context):
