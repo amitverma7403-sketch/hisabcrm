@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block heading %}Team report{% endblock %}
-{% block actions %}<form method="get" action="/team/report" data-nosave><input type="date" name="day" value="{{ day }}" onchange="this.form.requestSubmit()" aria-label="Day"></form>{% endblock %}
 {% block body %}
+{{ ui.dates(period) }}
 <div class="cols">
 {% for p in people %}
 <div class="box">
@@ -11,9 +11,9 @@
   {% for o in p.sold %}<a class="log" href="/orders/{{ o.id }}">Sold: {{ o.model }} {{ o.variant }} to {{ o.buyer }} · {{ o.sold_price|inr }} (profit {{ profit(o)|inr }})</a>{% endfor %}
   {% if p.activity %}
   <details><summary class="log"><a>All activity ({{ p.activity|length }})</a></summary>
-    {% for a in p.activity %}<small>{{ a.at[11:16] }} · {{ a.text }}</small>{% endfor %}
+    {% for a in p.activity %}<small>{% if period.start != period.end %}{{ a.at[:10]|day }} {% endif %}{{ a.at[11:16] }} · {{ a.text }}</small>{% endfor %}
   </details>
-  {% else %}<small>No activity on this day.</small>{% endif %}
+  {% else %}<small>No activity in these dates.</small>{% endif %}
 </div>
 {% endfor %}
 </div>

@@ -1,18 +1,28 @@
 import re
 
+import os
+import re
+import tempfile
+import zipfile
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends, Request
 
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from .. import bills, db, telegram
+from ..period import Period
 from ..security import boss_user, check_csrf, current_user, Forbidden
-from ..util import FormError, changes, clean, inr, iso_date, log, need, nice_date, paise, profit, today
+from ..util import FormError, changes, clean, note, inr, iso_date, log, need, nice_date, paise, profit, today
 from ..web import go, page
 from .khata import find_or_create_contact
 
 router = APIRouter()
 PLATFORMS = ["Flipkart", "Amazon", "Croma", "Vivo", "iQOO", "OnePlus"]
 CATEGORIES = ("mobile", "laptop", "other")
+DATE_COLUMN = {"ordered": ("expected_date", "Delivery date"), "stock": ("delivered_date", "Delivered date"),
+               "sold": ("sold_date", "Sold date"), "cancelled": ("cancelled_date", "Cancelled date")}
 LABELS = {"category": "Category", "gst": "GST", "model": "Model", "variant": "Variant", "platform": "Bought from",
           "order_ref": "Order ID", "amount": "Amount", "order_date": "Order date", "card_ref": "Card name",
           "card_last4": "Card last 4", "pay_type": "Payment mode", "order_mobile": "Order mobile",
@@ -48,7 +58,8 @@ def title(order) -> str:
 
 
 @router.get("/orders")
-def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "", user=Depends(current_user)):
+def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "", by: str = "",
+            user=Depends(current_user)):
     view = view if view in VIEWS else "ordered"
     heading, condition, sort = VIEWS[view]
     where, args = own(user)
@@ -62,9 +73,14 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
                   "card_last4", "order_mobile", "order_email"]
         sql += " AND (" + " OR ".join(f"o.{f} LIKE ?" for f in fields) + " OR c.name LIKE ?)"
         args += [f"%{q}%"] * (len(fields) + 1)
+    period = Period(request)
+    if period.active:
+        column = "order_date" if by == "order" else DATE_COLUMN[view][0]
+        sql += f" AND o.{column} BETWEEN ? AND ?"
+        args += [period.start, period.end]
     found = db.rows(f"{sql} ORDER BY {sort} DESC, o.id DESC", *args)
     return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q,
-                cards=card_choices(),
+                cards=card_choices(), period=period, by=by, date_name=DATE_COLUMN[view][1],
                 total=sum(o["amount"] for o in found),
                 total_profit=sum(profit(o) for o in found) if view == "sold" else 0)
 
@@ -278,11 +294,31 @@ async def duplicate(request: Request, order_id: int, user=Depends(current_user))
         data["amount"] = paise(form.get("amount"))
     data.update(card_status="pending" if data["card_last4"] else "na", created_by=user["id"],
                 created_at=today() + "T00:00:00")
+    # one row per copy: its own order ID, mobile, mail ID and (if wanted) card
+    own_fields = {"order_ref": "copy_ref", "order_mobile": "copy_mobile", "order_email": "copy_email"}
+    typed = {field: [str(v).strip()[:200] for v in form.getlist(name)] for field, name in own_fields.items()}
+    row_cards = [str(v) for v in form.getlist("copy_card")]
     with db.connect() as con:
-        for _ in range(int(copies)):
-            new_id = con.execute(f"INSERT INTO orders({','.join(data)}) VALUES({','.join('?' * len(data))})",
-                                 list(data.values())).lastrowid
-            log(con, user, f"Added as copy of order #{order_id}: {title(order)} for {inr(data['amount'])}", new_id)
+        for i in range(int(copies)):
+            row = dict(data)
+            for field, values in typed.items():
+                if values:  # an empty box stays empty, it is not copied from the first order
+                    row[field] = values[i] if i < len(values) else ""
+            choice = row_cards[i] if i < len(row_cards) else ""
+            if choice == "none":
+                row.update(card_id=None, card_ref="", card_last4="")
+            elif choice.isdecimal():
+                card = con.execute("SELECT * FROM cards WHERE id=?", (int(choice),)).fetchone()
+                if not card:
+                    raise FormError("Card not found")
+                row.update(card_id=card["id"], card_ref=card["ref_name"], card_last4=card["last4"])
+            row["card_status"] = "pending" if row["card_last4"] else "na"
+            new_id = con.execute(f"INSERT INTO orders({','.join(row)}) VALUES({','.join('?' * len(row))})",
+                                 list(row.values())).lastrowid
+            log(con, user, f"Added as copy of order #{order_id}: {title(order)} for {inr(row['amount'])}"
+                + (f", order ID {row['order_ref']}" if row["order_ref"] else "")
+                + (f", mobile {row['order_mobile']}" if row["order_mobile"] else "")
+                + (f", mail {row['order_email']}" if row["order_email"] else ""), new_id)
     return go("/orders?view=ordered", f"{copies} copy(s) added to pending")
 
 
@@ -446,15 +482,56 @@ def get_bill(bill_id: int, user: dict):
     return row, get_order(row["order_id"], user)  # staff only reach their own orders
 
 
+def found_bills(request: Request, q: str, gst: str):
+    period = Period(request)
+    sql = ("SELECT b.*, o.model, o.variant, o.serial, o.order_ref, o.gst, o.delivered_date, u.name AS by_name "
+           "FROM bills b JOIN orders o ON o.id=b.order_id JOIN users u ON u.id=b.uploaded_by "
+           "WHERE substr(b.at,1,10) BETWEEN ? AND ?")
+    args = [period.start, period.end]
+    if gst == "with":
+        sql += " AND o.gst='with'"
+    q = q.strip()
+    if q:
+        sql += " AND (o.model LIKE ? OR o.serial LIKE ? OR o.order_ref LIKE ?)"
+        args += [f"%{q}%"] * 3
+    return period, db.rows(sql + " ORDER BY b.id DESC", *args)
+
+
+@router.get("/bills")
+def bill_list(request: Request, q: str = "", gst: str = "", user=Depends(boss_user)):
+    period, found = found_bills(request, q, gst)
+    keep = {k: v for k, v in (("q", q), ("gst", gst)) if v} | period.params
+    return page(request, "bills.html", bills=found, q=q, gst=gst, period=period,
+                zip_link="/bills.zip" + ("?" + urlencode(keep) if keep else ""))
+
+
+@router.get("/bills.zip")
+def download_bills(request: Request, q: str = "", gst: str = "", user=Depends(boss_user)):
+    _, found = found_bills(request, q, gst)
+    found = [b for b in found if (bills.folder() / b["stored"]).exists()]
+    if not found:
+        raise FormError("No bill files to download")
+    handle, path = tempfile.mkstemp(suffix=".zip")
+    os.close(handle)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:  # photos and PDFs are already compressed
+        for b in found:
+            words = [b["delivered_date"] or b["at"][:10], b["model"], b["variant"], b["serial"], str(b["id"])]
+            name = "_".join(re.sub(r"[^A-Za-z0-9-]+", "-", w).strip("-") for w in words if w)
+            archive.write(bills.folder() / b["stored"], f"{name}.{b['stored'].rsplit('.', 1)[1]}")
+    note(user, f"Downloaded {len(found)} bill file(s)")
+    return FileResponse(path, media_type="application/zip", filename=f"bills-{today()}.zip",
+                        background=BackgroundTask(os.unlink, path))
+
+
 @router.get("/bills/{bill_id}")
-def show_bill(bill_id: int, user=Depends(current_user)):
+def show_bill(bill_id: int, download: str = "", user=Depends(current_user)):
     row, _ = get_bill(bill_id, user)
     path = bills.folder() / row["stored"]
     if not path.exists():
         raise Forbidden()
     kind = row["stored"].rsplit(".", 1)[1]
     return FileResponse(path, media_type=bills.TYPES[kind], filename=f"bill-{row['order_id']}-{row['id']}.{kind}",
-                        content_disposition_type="inline")
+                        content_disposition_type="attachment" if download else "inline")
 
 
 @router.post("/bills/{bill_id}/delete", dependencies=[Depends(check_csrf)])

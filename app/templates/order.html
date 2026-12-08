@@ -43,6 +43,7 @@
     {% for b in bills %}
     <div class="bill">
       <a href="/bills/{{ b.id }}" target="_blank" rel="noopener">{{ ui.icon('file') }}<span>{{ b.original or 'Bill' }}</span></a>
+      <a class="btn small push" href="/bills/{{ b.id }}?download=1" download>Download</a>
       {% if user.boss %}<form method="post" action="/bills/{{ b.id }}/delete" data-confirm="Delete this bill file?">{{ ui.csrf(user) }}<button class="small danger">Delete</button></form>{% endif %}
     </div>
     {% endfor %}

@@ -315,7 +315,7 @@ def test_edit_everything_and_logs(site):
     assert "OLD-1 → NEW-2" in boss.get("/activity").text
     assert "OLD-1 → NEW-2" in boss.get(f"/orders/{order}").text
     ravi_id = db.one("SELECT id FROM users WHERE username='ravi'")["id"]
-    assert "NEW-2" in boss.get(f"/activity?who={ravi_id}&day={util.today()}&q=NEW-2").text
+    assert "NEW-2" in boss.get(f"/activity?who={ravi_id}&period=today&q=NEW-2").text
     assert ravi.get("/activity").status_code == 403
     listing = ravi.get("/orders?view=sold").text
     assert f"/orders/{order}/edit" in listing and f"/orders/{order}/duplicate" in listing
@@ -331,3 +331,58 @@ def test_card_secrets_never_logged(site):
     assert "CVV changed" in text and "card number changed" in text
     for secret in ("987", "654", "4111111111111234", "5500000000000004"):
         assert secret not in text
+
+
+def test_each_copy_gets_its_own_details(site):
+    login, _ = site
+    boss = login("boss")
+    card = add_card(boss)
+    order = add_order(boss, order_ref="FIRST", order_mobile="1", order_email="first@x.com")
+    boss.submit(f"/orders/{order}/duplicate", copies="3", card_id="", copy_ref=["A", "B", ""],
+                copy_mobile=["11", "22", ""], copy_email=["a@x.com", "b@x.com", ""],
+                copy_card=["", str(card["id"]), "", ""])
+    got = db.rows("SELECT order_ref, order_mobile, order_email, card_last4, card_status FROM orders "
+                  "WHERE id>? ORDER BY id", order)
+    assert [tuple(r) for r in got] == [("A", "11", "a@x.com", "", "na"), ("B", "22", "b@x.com", "1234", "pending"),
+                                       ("", "", "", "", "na")]
+
+
+def test_date_filter_everywhere(site):
+    from datetime import timedelta
+    login, _ = site
+    boss = login("boss")
+    day = lambda n: (util.now().date() + timedelta(days=n)).isoformat()
+    add_order(boss, model="ArrivesTomorrow", expected_date=day(1), order_date=day(-1))
+    add_order(boss, model="ArrivesToday", expected_date=day(0), order_date=day(0))
+    page = boss.get("/orders?period=tomorrow").text
+    assert "ArrivesTomorrow" in page and "ArrivesToday" not in page
+    page = boss.get("/orders?period=yesterday&by=order").text
+    assert "ArrivesTomorrow" in page and "ArrivesToday" not in page
+    page = boss.get(f"/orders?period=custom&from={day(0)}&to={day(1)}").text
+    assert "ArrivesTomorrow" in page and "ArrivesToday" in page
+
+    boss.submit("/expenses", name="OldRent", amount="10", spent_date=day(-1))
+    assert "OldRent" in boss.get("/expenses?period=yesterday").text
+    assert "<b>OldRent</b>" not in boss.get("/expenses?period=today").text
+    boss.submit("/khata/contact", name="Mohan", amount="500", entry="lene")
+    assert "Entries · Today" in boss.get("/khata?period=today").text
+    for path in ("/", "/orders?view=sold&", "/khata", "/khata/1", "/expenses", "/activity", "/team/report", "/bills"):
+        for key in ("all", "today", "yesterday", "tomorrow", "month", "custom"):
+            joiner = "" if path.endswith("&") else "?"
+            assert boss.get(f"{path}{joiner}period={key}&from=bad").status_code == 200, (path, key)
+    assert "Mohan" not in boss.get("/activity?period=yesterday").text
+
+
+def test_download_all_bills(site):
+    import zipfile
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    for serial in ("SN111111", "SN222222"):
+        order = add_order(boss, category="laptop", gst="with", model="Vivobook")
+        boss.submit(f"/orders/{order}/delivered", serial=serial)
+        upload(boss, f"/orders/{order}/bill")
+    archive = zipfile.ZipFile(io.BytesIO(boss.get("/bills.zip?period=today").content))
+    assert len(archive.namelist()) == 2 and any("SN111111" in n for n in archive.namelist())
+    assert "Vivobook" in boss.get("/bills").text
+    assert ravi.get("/bills").status_code == 403 and ravi.get("/bills.zip").status_code == 403
+    assert "attachment" in boss.get("/bills/1?download=1").headers["content-disposition"]

@@ -9,11 +9,13 @@
 <div class="toolbar">
   <div class="seg">
   {% for key, label in [('ordered','Pending'),('stock','Catalog'),('sold','Sold'),('cancelled','Cancelled')] %}
-    <a href="/orders?view={{ key }}&cat={{ cat }}" class="{{ 'on' if view == key }}">{{ label }}</a>
+    <a href="/orders?view={{ key }}&cat={{ cat }}{{ '&' ~ period.query if period.query }}" class="{{ 'on' if view == key }}">{{ label }}</a>
   {% endfor %}
   </div>
   <form method="get" action="/orders" class="search" data-nosave>
     <input type="hidden" name="view" value="{{ view }}">
+    {% for name, value in period.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {% if by %}<input type="hidden" name="by" value="{{ by }}">{% endif %}
     <select name="cat" onchange="this.form.requestSubmit()" aria-label="Category">
       <option value="">All</option>
       <option value="mobile" {{ 'selected' if cat == 'mobile' }}>Mobiles</option>
@@ -24,11 +26,21 @@
     <button>Search</button>
   </form>
 </div>
-<p class="summary">{{ orders|length }} item(s) · Buying {{ total|inr }}
+{{ ui.dates(period) }}
+{% if period.active %}
+<form method="get" action="/orders" class="by" data-nosave>
+  {% for name, value in period.keep.items() if name != 'by' %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  {% if not period.keep.view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+  {% for name, value in period.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <label>Dates are checked on <select name="by" onchange="this.form.requestSubmit()">
+    <option value="">{{ date_name }}</option><option value="order" {{ 'selected' if by == 'order' }}>Order date</option></select></label>
+</form>
+{% endif %}
+<p class="summary">{% if period.active %}{{ period.label }} · {% endif %}{{ orders|length }} item(s) · Buying {{ total|inr }}
 {% if view == 'sold' and user.boss %} · Profit <b class="{{ 'red' if total_profit < 0 else 'green' }}">{{ total_profit|inr }}</b>{% endif %}</p>
 
 {% set pick = view == 'stock' %}
-{% if not orders %}<div class="rows">{{ ui.empty('Nothing here yet.') }}</div>{% else %}
+{% if not orders %}<div class="rows">{{ ui.empty('Nothing in these dates.' if period.active else 'Nothing here yet.') }}</div>{% else %}
 {% if pick %}
 <form id="bulk" method="get" action="/orders/bulk-sell" class="bulk" data-nosave>
   <label class="check"><input type="checkbox" data-check-all> Select all</label>

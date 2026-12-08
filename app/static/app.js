@@ -189,7 +189,7 @@ addEventListener("pageshow", () => {
 function softLink(event) {
   const link = event.target.closest("a[href]");
   if (!link || link.origin !== location.origin || link.target || link.hasAttribute("download")) return null;
-  if (/\.(xlsx|db)$|^\/(login|static)/.test(link.pathname) || link.getAttribute("href").startsWith("#")) return null;
+  if (/\.(xlsx|db|zip)$|^\/(login|static)/.test(link.pathname) || link.getAttribute("href").startsWith("#")) return null;
   return link;
 }
 
@@ -260,9 +260,47 @@ document.addEventListener("click", (event) => {
     delete form.dataset.sent;
     form.setAttribute("action", open.dataset.duplicate);
     dialog.querySelector("[data-duplicate-name]").textContent = open.dataset.name;
+    dialog.querySelector("[data-copies]").textContent = "";
+    copyRows(dialog);
     dialog.showModal();
   }
   if (event.target.closest("[data-close]")) event.target.closest("dialog").close();
+});
+
+// one row of order ID / mobile / mail / card for every copy
+function copyRows(dialog) {
+  const list = dialog.querySelector("[data-copies]");
+  const wanted = Math.min(Math.max(parseInt(dialog.querySelector("[name=copies]").value, 10) || 0, 0), 50);
+  if (!wanted) return; // box is empty while typing: keep what is there
+  while (list.children.length < wanted) {
+    const row = dialog.querySelector("template").content.firstElementChild.cloneNode(true);
+    row.querySelector("legend").textContent = `Copy ${list.children.length + 1}`;
+    list.appendChild(row);
+  }
+  // hide extra rows instead of deleting, so typed values are not lost
+  [...list.children].forEach((row, i) => { row.hidden = row.disabled = i >= wanted; row.style.display = i >= wanted ? "none" : ""; });
+}
+document.addEventListener("input", (event) => {
+  if (event.target.matches("#duplicate [name=copies]")) copyRows(event.target.closest("dialog"));
+});
+
+// pasting many lines (an Excel column or block) fills the rows below
+document.addEventListener("paste", (event) => {
+  const box = event.target;
+  if (!box.matches(".copy-row input")) return;
+  const lines = event.clipboardData.getData("text").replace(/\r/g, "").replace(/\n+$/, "").split("\n");
+  if (lines.length < 2 && !lines[0].includes("\t")) return;
+  event.preventDefault();
+  const names = ["copy_ref", "copy_mobile", "copy_email"];
+  const first = names.indexOf(box.name);
+  const rows = [...box.closest("[data-copies]").children].filter((row) => !row.disabled);
+  const start = rows.indexOf(box.closest(".copy-row"));
+  lines.forEach((line, i) => {
+    if (!rows[start + i]) return;
+    line.split("\t").forEach((value, j) => {
+      if (names[first + j]) rows[start + i].querySelector(`[name=${names[first + j]}]`).value = value.trim();
+    });
+  });
 });
 
 // ---- shrink bill photos before upload (phone photos are very large) ----

@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block heading %}Activity log{% endblock %}
 {% block body %}
+{{ ui.dates(period) }}
 <form method="get" action="/activity" class="search wrap" data-nosave>
   <select name="who" aria-label="Member" onchange="this.form.requestSubmit()"><option value="">Everyone</option>
     {% for m in members %}<option value="{{ m.id }}" {{ 'selected' if who == m.id|string }}>{{ m.name }}</option>{% endfor %}</select>
-  <input type="date" name="day" value="{{ day }}" aria-label="Day" onchange="this.form.requestSubmit()">
+  {% for name, value in period.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
   <input name="q" value="{{ q }}" placeholder="Search: IMEI, model, order ID…" aria-label="Search">
   <button>Search</button>
 </form>

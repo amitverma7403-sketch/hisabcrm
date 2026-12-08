@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block heading %}{{ c.name }}{% endblock %}
 {% block body %}
+{{ ui.dates(period) }}
 <div class="stats">
   {{ ui.stat('Mujhe lene hain' if c.balance > 0 else 'Mujhe dene hain' if c.balance < 0 else 'Hisab clear', c.balance|abs|inr, 'udhaar', cls='green' if c.balance > 0 else 'red' if c.balance < 0 else '', wide=true) }}
 </div>

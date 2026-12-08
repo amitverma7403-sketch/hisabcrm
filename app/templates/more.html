@@ -5,7 +5,7 @@
 <div class="menu">
   <div class="rows">
     {% set items = [('/expenses', 'Expenses', 'wallet')] %}
-    {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/activity', 'Activity log', 'clock'), ('/export.xlsx', 'Download Excel', 'download')] %}{% endif %}
+    {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/bills', 'Bills', 'file'), ('/activity', 'Activity log', 'clock'), ('/export.xlsx', 'Download Excel', 'download')] %}{% endif %}
     {% for href, label, ico in items %}<a class="row" href="{{ href }}"><span class="type">{{ ui.icon(ico) }}</span><b class="grow">{{ label }}</b>›</a>{% endfor %}
   </div>
 </div>

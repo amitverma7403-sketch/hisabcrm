@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block heading %}Bills{% endblock %}
+{% block body %}
+{{ ui.dates(period) }}
+<form method="get" action="/bills" class="search wrap" data-nosave>
+  {% for name, value in period.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <select name="gst" aria-label="GST" onchange="this.form.requestSubmit()"><option value="">All items</option>
+    <option value="with" {{ 'selected' if gst == 'with' }}>GST items only</option></select>
+  <input name="q" value="{{ q }}" placeholder="Model, IMEI, order ID…" aria-label="Search">
+  <button>Search</button>
+</form>
+<div class="bulk">
+  <span>{{ bills|length }} file(s) · by upload date</span>
+  {% if bills %}<a class="btn primary" href="{{ zip_link }}" download>{{ ui.icon('download') }}Download all</a>{% endif %}
+</div>
+<div class="rows">
+{% for b in bills %}
+<div class="row">
+  <span class="type">{{ ui.icon('file') }}</span>
+  <div class="grow"><a href="/orders/{{ b.order_id }}"><b>{{ b.model }} {{ b.variant }}</b></a>
+    <small>{{ b.serial or '-' }}{% if b.gst == 'with' %} · GST{% endif %}</small>
+    <small>{{ b.at[:10]|day }} · {{ b.by_name }}</small></div>
+  <a class="btn small" href="/bills/{{ b.id }}" target="_blank" rel="noopener">View</a>
+  <a class="btn small" href="/bills/{{ b.id }}?download=1" download>Download</a>
+</div>
+{% else %}{{ ui.empty('No bills in these dates.' if period.active else 'No bills uploaded yet.', 'file') }}{% endfor %}
+</div>
+{% endblock %}

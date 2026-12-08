@@ -26,12 +26,25 @@
     <h2>Duplicate order</h2>
     <p data-duplicate-name></p>
     <label>How many copies? *<input name="copies" type="number" inputmode="numeric" min="1" max="50" value="1" required></label>
-    <label>Card<select name="card_id"><option value="same">Same card</option><option value="">No card</option>
+    <label>Card for all copies<select name="card_id"><option value="same">Same card</option><option value="">No card</option>
       {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}</select></label>
     <div class="fields">
       <label>Payment mode<select name="pay_type"><option value="">Same</option><option value="flat">Flat</option><option value="emi">EMI</option></select></label>
-      <label>Amount ₹<input name="amount" inputmode="decimal" placeholder="Same"></label>
+      <label>Amount ₹<input name="amount" inputmode="decimal" placeholder="Same" pattern="[0-9,. ₹]*"></label>
     </div>
+    <h3>Details of each copy</h3>
+    <small>All optional. You can paste a whole column from Excel into the first box.</small>
+    <div data-copies></div>
+    <template>
+      <fieldset class="copy-row">
+        <legend></legend>
+        <input name="copy_ref" placeholder="Order ID" aria-label="Order ID" autocomplete="off">
+        <input name="copy_mobile" placeholder="Mobile no" aria-label="Mobile no" inputmode="tel" autocomplete="off">
+        <input name="copy_email" placeholder="Mail ID" aria-label="Mail ID" inputmode="email" autocapitalize="none" autocomplete="off">
+        <select name="copy_card" aria-label="Card"><option value="">Card as above</option><option value="none">No card</option>
+          {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}</select>
+      </fieldset>
+    </template>
     <div class="dialog-buttons"><button type="button" data-close>Cancel</button><button class="primary">Make copies</button></div>
   </form>
 </dialog>
@@ -44,6 +57,23 @@
     <button type="button" data-scan="{{ name }}" {{ 'data-imei'|safe if imei }} title="Scan with camera" aria-label="Scan with camera">{{ icon('camera') }}</button>
   </span>
 </label>
+{% endmacro %}
+
+{% macro dates(period) %}
+<div class="dates">
+  <div class="chips">
+    {% for key, label, link in period.chips %}<a href="{{ link }}" class="{{ 'on' if period.key == key }}">{{ label }}</a>{% endfor %}
+  </div>
+  {% if period.key == 'custom' %}
+  <form method="get" action="{{ period.path }}" class="range" data-nosave>
+    {% for name, value in period.keep.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <input type="hidden" name="period" value="custom">
+    <label>From<input type="date" name="from" value="{{ period.start }}"></label>
+    <label>To<input type="date" name="to" value="{{ period.end }}"></label>
+    <button class="primary">Show</button>
+  </form>
+  {% endif %}
+</div>
 {% endmacro %}
 
 {% macro empty(text, ico='box') %}<div class="empty">{{ icon(ico) }}{{ text }}</div>{% endmacro %}

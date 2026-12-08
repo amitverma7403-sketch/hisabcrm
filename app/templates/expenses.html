@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block heading %}Expenses{% endblock %}
 {% block body %}
+{{ ui.dates(period) }}
 <div class="stats {{ 'two' if user.boss else 'one' }}">
-  {{ ui.stat('Expenses this month' if month == today[:7] else 'Expenses in ' ~ month, total|inr, 'wallet') }}
+  {{ ui.stat('Expenses · ' ~ period.label, total|inr, 'wallet') }}
   {% if user.boss %}{{ ui.stat('Total principal', principal|inr if principal is not none else 'Set in Udhaar', 'udhaar', '/khata', 'red' if principal is not none and principal < 0 else '') }}{% endif %}
 </div>
 <div class="cols form-left">
@@ -16,7 +17,6 @@
     <button class="primary block">Add expense</button>
   </form>
   <div>
-    <form method="get" action="/expenses" class="month" data-nosave><input type="month" name="month" value="{{ month }}" onchange="this.form.requestSubmit()" aria-label="Month"></form>
     <div class="rows">
     {% for e in expenses %}
     <div class="row">
@@ -25,7 +25,7 @@
       <b>{{ e.amount|inr }}</b>
       <form method="post" action="/expenses/{{ e.id }}/delete" data-confirm="Delete this expense?">{{ ui.csrf(user) }}<button class="small danger">Delete</button></form>
     </div>
-    {% else %}{{ ui.empty('No expenses in this month.', 'wallet') }}{% endfor %}
+    {% else %}{{ ui.empty('No expenses in these dates.', 'wallet') }}{% endfor %}
     </div>
   </div>
 </div>

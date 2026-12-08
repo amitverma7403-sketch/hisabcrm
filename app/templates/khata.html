@@ -6,6 +6,19 @@
   {{ ui.stat('Mujhe dene hain', dene|inr, 'wallet', cls='red') }}
   {% if user.boss %}{{ ui.stat('Total principal', principal|inr if principal is not none else 'Not set', 'udhaar', cls='red' if principal is not none and principal < 0 else '') }}{% endif %}
 </div>
+{{ ui.dates(period) }}
+    {% if period.active %}
+    <h2 class="summary">Entries · {{ period.label }}{% for kind, amount in sums.items() %} · {{ kinds[kind] }} {{ amount|inr }}{% endfor %}</h2>
+    <div class="rows">
+    {% for e in entries %}
+    <a class="row" href="/khata/{{ e.contact_id }}">
+      <span class="avatar">{{ e.name[:1] }}</span>
+      <div class="grow"><b>{{ e.name }}</b><small>{{ kinds[e.kind] }} · {{ e.entry_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
+      <b class="{{ 'green' if sign[e.kind] > 0 else 'red' }}">{{ e.amount|inr }}</b>
+    </a>
+    {% else %}{{ ui.empty('No entries in these dates.', 'udhaar') }}{% endfor %}
+    </div>
+    {% endif %}
 <div class="cols form-left">
   <div>
     <form method="post" action="/khata/contact" class="box">
@@ -32,6 +45,7 @@
     {% endif %}
   </div>
   <div>
+    {% if period.active %}<h2 class="summary">Balance of everyone (all dates)</h2>{% endif %}
     <input class="filter" data-filter placeholder="Search name or mobile" aria-label="Search">
     <div class="rows">
     {% for c in contacts %}

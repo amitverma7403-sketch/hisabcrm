@@ -12,6 +12,9 @@ udhaar, expenses, team logins and Telegram alerts. Made for phone screens.
 | Orders → Catalog | Delivered items in stock. Mark **sold** with buyer and rate |
 | Orders → Sold | Profit per item = selling rate − buying amount − commission |
 | Edit / Duplicate | Buttons on every order in the list. Every detail can be corrected, also IMEI and selling rate |
+| Duplicate | Each copy can have its own order ID, mobile, mail ID and card. Paste a column from Excel |
+| Dates | All / Today / Yesterday / Tomorrow / This month / Custom on the dashboard, orders, udhaar, expenses, bills, activity and team report |
+| Bills (boss) | View or download one bill, or **Download all** as one ZIP for the chosen dates |
 | Bill | Photo or PDF on a delivered item. A **With GST** item cannot be sold without it |
 | Scan | Camera button next to IMEI / serial, back or front camera (live camera needs HTTPS) |
 | Activity log (boss) | Who did what and when, with old → new values |
@@ -97,7 +100,7 @@ Everything is in the `data/` folder:
 
 - `data/crm.db` – your records (a copy is saved daily in `data/backups/`, last 30 kept)
 - `data/secret.key` – unlocks the saved card numbers
-- `data/bills/` – uploaded bill files. **Download backup does not include them**; copy this folder yourself
+- `data/bills/` – uploaded bill files. **Download backup does not include them**; use **Bills → Download all**
 
 Copy `secret.key` once to a safe place away from the VPS. Without it a restored backup cannot show the
 card numbers. Download a backup from **More → Download backup** now and then.

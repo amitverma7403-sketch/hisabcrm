@@ -33,6 +33,7 @@
     <h6>Admin</h6>
     {{ link('/team/report', 'Team report', 'report', p == '/team/report') }}
     {{ link('/team', 'Team members', 'team', p == '/team') }}
+    {{ link('/bills', 'Bills', 'file', p == '/bills') }}
     {{ link('/activity', 'Activity log', 'clock', p == '/activity') }}
     {{ link('/export.xlsx', 'Download Excel', 'download', false) }}
     {% endif %}
@@ -62,7 +63,7 @@
   <a href="/orders" class="{{ 'on' if p.startswith('/orders') and p != '/orders/new' }}">{{ ui.icon('orders') }}Orders</a>
   <a href="/orders/new" class="plus {{ 'on' if p == '/orders/new' }}"><span>{{ ui.icon('plus') }}</span>Add</a>
   <a href="/khata" class="{{ 'on' if p.startswith('/khata') }}">{{ ui.icon('udhaar') }}Udhaar</a>
-  <a href="/more" class="{{ 'on' if p in ['/more', '/expenses'] or p.startswith('/cards') or p.startswith('/team') or p == '/activity' }}">{{ ui.icon('more') }}More</a>
+  <a href="/more" class="{{ 'on' if p in ['/more', '/expenses'] or p.startswith('/cards') or p.startswith('/team') or p == '/activity' or p == '/bills' }}">{{ ui.icon('more') }}More</a>
 </nav>
 {% else %}
 {% block guest %}{% endblock %}

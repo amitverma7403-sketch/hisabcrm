@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Request
 
 from .. import db
+from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user
 from ..util import FormError, clean, inr, iso_date, log, need, note, now, paise, principal, today
 from ..web import go, page
@@ -38,7 +39,17 @@ def contacts_with_balance(user):
 def listing(request: Request, show: str = "", user=Depends(current_user)):
     everyone = contacts_with_balance(user)
     shown = everyone if show == "all" else [c for c in everyone if c["balance"] or c["permanent"]]
-    return page(request, "khata.html", contacts=shown, show=show,
+    period = Period(request)
+    entries, sums = [], {}
+    if period.active:  # what was given and taken in these dates
+        where, args = ("1=1", []) if user["boss"] else ("k.created_by=?", [user["id"]])
+        entries = db.rows(f"SELECT k.*, c.name, u.name AS by_name FROM khata k JOIN contacts c ON c.id=k.contact_id "
+                          f"JOIN users u ON u.id=k.created_by WHERE k.entry_date BETWEEN ? AND ? AND {where} "
+                          f"ORDER BY k.entry_date DESC, k.id DESC", period.start, period.end, *args)
+        for e in entries:
+            sums[e["kind"]] = sums.get(e["kind"], 0) + e["amount"]
+    return page(request, "khata.html", contacts=shown, show=show, period=period, entries=entries, sums=sums,
+                kinds=KINDS, sign=SIGN,
                 principal=principal() if user["boss"] else None,
                 lene=sum(c["balance"] for c in everyone if c["balance"] > 0),
                 dene=-sum(c["balance"] for c in everyone if c["balance"] < 0))
@@ -84,9 +95,11 @@ def detail(request: Request, contact_id: int, user=Depends(current_user)):
     if not contact:
         return go("/khata", err="Not found")
     where, args = ("1=1", []) if user["boss"] else ("k.created_by=?", [user["id"]])
+    period = Period(request)
     entries = db.rows(f"SELECT k.*, u.name AS by_name FROM khata k JOIN users u ON u.id=k.created_by "
-                      f"WHERE k.contact_id=? AND {where} ORDER BY k.entry_date DESC, k.id DESC", contact_id, *args)
-    return page(request, "contact.html", c=contact, entries=entries, kinds=KINDS, sign=SIGN)
+                      f"WHERE k.contact_id=? AND k.entry_date BETWEEN ? AND ? AND {where} "
+                      f"ORDER BY k.entry_date DESC, k.id DESC", contact_id, period.start, period.end, *args)
+    return page(request, "contact.html", c=contact, entries=entries, kinds=KINDS, sign=SIGN, period=period)
 
 
 @router.post("/khata/{contact_id}/entry", dependencies=[Depends(check_csrf)])

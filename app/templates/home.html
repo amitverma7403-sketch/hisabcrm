@@ -2,11 +2,13 @@
 {% block heading %}Dashboard{% endblock %}
 {% block actions %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
+{{ ui.dates(period) }}
+{% set when = period.label if period.key == 'custom' else period.label|lower if period.key != 'all' else 'in total' %}
 <div class="stats {{ 'four' if user.boss else 'three' }}">
-  {{ ui.stat('Bought today (%d)'|format(today_t.bought_n), today_t.bought|inr, 'box') }}
-  {{ ui.stat('Sold today (%d)'|format(today_t.sold_n), today_t.sold|inr, 'sold') }}
-  {{ ui.stat('Expenses today', today_t.spent|inr, 'wallet', '/expenses') }}
-  {% if user.boss %}{{ ui.stat('Profit today', today_t.profit|inr, 'report', cls='red' if today_t.profit < 0 else 'green') }}{% endif %}
+  {{ ui.stat('Bought %s (%d)'|format(when, picked.bought_n), picked.bought|inr, 'box') }}
+  {{ ui.stat('Sold %s (%d)'|format(when, picked.sold_n), picked.sold|inr, 'sold', '/orders?view=sold' ~ ('&period=today' if period.key == 'today' else '&' ~ period.query)) }}
+  {{ ui.stat('Expenses ' ~ when, picked.spent|inr, 'wallet', '/expenses' ~ ('?period=today' if period.key == 'today' else '?' ~ period.query)) }}
+  {% if user.boss %}{{ ui.stat('Profit ' ~ when, picked.profit|inr, 'report', cls='red' if picked.profit < 0 else 'green') }}{% endif %}
 </div>
 <div class="stats {{ 'four' if user.boss else 'two' }}">
   {{ ui.stat('Pending delivery (%d)'|format(pending.n), pending.v|inr, 'clock', '/orders?view=ordered') }}

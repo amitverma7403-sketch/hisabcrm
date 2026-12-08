@@ -9,6 +9,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 from .. import db, jobs, telegram
+from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
 from ..util import (FormError, active_due, principal, clean, inr, iso_date, log, need, note, next_due, now, paise, profit, today)
 from ..web import go, page
@@ -68,23 +69,30 @@ def home(request: Request, user=Depends(current_user)):
     commission = db.one("SELECT COALESCE(SUM(CASE WHEN commission_paid=0 THEN commission END),0) pending, "
                         "COALESCE(SUM(CASE WHEN commission_paid=1 THEN commission END),0) given "
                         f"FROM orders WHERE status!='cancelled' AND {where}", *args)
-    return page(request, "home.html", chart=last_days(user),
-                today_t=totals(user, day, day), month=totals(user, day[:8] + "01", day),
+    period = Period(request, "today")
+    return page(request, "home.html", chart=last_days(user), period=period,
+                picked=totals(user, period.start, period.end), month=totals(user, day[:8] + "01", day),
                 pending=count("status='ordered'"), stock=count("status='delivered' AND sold_date IS NULL"),
                 card_pending=count("card_status='pending' AND status!='cancelled'"), late=late,
                 due_cards=due_cards, commission=commission)
 
 
 @router.get("/expenses")
-def expenses(request: Request, month: str = "", user=Depends(current_user)):
-    month = month if len(month) == 7 else today()[:7]
+def expenses(request: Request, user=Depends(current_user)):
+    period = Period(request, "month")
     where, args = own(user, "e.created_by")
     found = db.rows(f"SELECT e.*, u.name AS by_name FROM expenses e JOIN users u ON u.id=e.created_by "
-                    f"WHERE substr(e.spent_date,1,7)=? AND {where} ORDER BY e.spent_date DESC, e.id DESC", month, *args)
+                    f"WHERE e.spent_date BETWEEN ? AND ? AND {where} ORDER BY e.spent_date DESC, e.id DESC",
+                    period.start, period.end, *args)
     names = [r[0] for r in db.rows(f"SELECT DISTINCT name FROM expenses e WHERE {where} ORDER BY name", *args)]
-    return page(request, "expenses.html", expenses=found, month=month, names=names,
+    return page(request, "expenses.html", expenses=found, period=period, names=names,
                 principal=principal() if user["boss"] else None,
                 total=sum(e["amount"] for e in found))
+
+
+def expenses_for(date: str) -> str:
+    """Address of the list that contains this date."""
+    return "/expenses" if date[:7] == today()[:7] else f"/expenses?period=custom&from={date}&to={date}"
 
 
 @router.post("/expenses", dependencies=[Depends(check_csrf)])
@@ -97,7 +105,7 @@ async def add_expense(request: Request, user=Depends(current_user)):
         con.execute("INSERT INTO expenses(name, amount, spent_date, note, created_by, created_at) VALUES(?,?,?,?,?,?)",
                     (name, amount, date, clean(form, "note", 300), user["id"], now().isoformat()))
         log(con, user, f"Expense: {name} {inr(amount)}")
-    return go(f"/expenses?month={date[:7]}", "Expense saved")
+    return go(expenses_for(date), "Expense saved")
 
 
 @router.post("/expenses/{expense_id}/delete", dependencies=[Depends(check_csrf)])
@@ -108,39 +116,37 @@ def delete_expense(expense_id: int, user=Depends(current_user)):
     with db.connect() as con:
         con.execute("DELETE FROM expenses WHERE id=?", (expense_id,))
         log(con, user, f"Deleted expense: {row['name']} {inr(row['amount'])}")
-    return go(f"/expenses?month={row['spent_date'][:7]}", "Expense deleted")
+    return go(expenses_for(row["spent_date"]), "Expense deleted")
 
 
 @router.get("/team/report")
-def team_report(request: Request, day: str = "", user=Depends(boss_user)):
-    day = iso_date(day, required=False) or today()
+def team_report(request: Request, user=Depends(boss_user)):
+    period = Period(request, "today")
+    dates = (period.start, period.end)
     people = []
     for member in db.rows("SELECT * FROM users ORDER BY role, name"):
         uid = member["id"]
         entry = {
             "name": member["name"], "role": member["role"],
-            "added": db.rows(f"{SELECT} WHERE o.created_by=? AND substr(o.created_at,1,10)=?", uid, day),
-            "sold": db.rows(f"{SELECT} WHERE o.sold_by=? AND o.sold_date=?", uid, day),
-            "activity": db.rows("SELECT * FROM activity WHERE user_id=? AND substr(at,1,10)=? ORDER BY id DESC",
-                                uid, day),
+            "added": db.rows(f"{SELECT} WHERE o.created_by=? AND substr(o.created_at,1,10) BETWEEN ? AND ?",
+                             uid, *dates),
+            "sold": db.rows(f"{SELECT} WHERE o.sold_by=? AND o.sold_date BETWEEN ? AND ?", uid, *dates),
+            "activity": db.rows("SELECT * FROM activity WHERE user_id=? AND substr(at,1,10) BETWEEN ? AND ? "
+                                "ORDER BY id DESC LIMIT 200", uid, *dates),
         }
         entry["profit"] = sum(profit(o) for o in entry["sold"])
         if member["active"] or entry["activity"]:
             people.append(entry)
-    return page(request, "report.html", people=people, day=day)
+    return page(request, "report.html", people=people, period=period)
 
 
 @router.get("/activity")
-def activity(request: Request, who: str = "", day: str = "", q: str = "", page_no: str = "1",
-             user=Depends(boss_user)):
-    where, args = ["1=1"], []
+def activity(request: Request, who: str = "", q: str = "", page_no: str = "1", user=Depends(boss_user)):
+    period = Period(request)
+    where, args = ["substr(a.at,1,10) BETWEEN ? AND ?"], [period.start, period.end]
     if who.isdecimal():
         where.append("a.user_id=?")
         args.append(int(who))
-    day = iso_date(day, required=False)
-    if day:
-        where.append("substr(a.at,1,10)=?")
-        args.append(day)
     q = q.strip()
     if q:
         where.append("a.text LIKE ?")
@@ -148,8 +154,8 @@ def activity(request: Request, who: str = "", day: str = "", q: str = "", page_n
     number = max(int(page_no), 1) if page_no.isdecimal() else 1
     found = db.rows(f"SELECT a.*, u.name AS by_name FROM activity a JOIN users u ON u.id=a.user_id "
                     f"WHERE {' AND '.join(where)} ORDER BY a.id DESC LIMIT 101 OFFSET ?", *args, (number - 1) * 100)
-    link = lambda n: "/activity?" + urlencode({"who": who, "day": day, "q": q, "page_no": n})
-    return page(request, "activity.html", entries=found[:100], who=who, day=day, q=q,
+    link = lambda n: "/activity?" + urlencode({"who": who, "q": q, **period.params, "page_no": n})
+    return page(request, "activity.html", entries=found[:100], who=who, q=q, period=period,
                 members=db.rows("SELECT id, name FROM users ORDER BY name"),
                 newer=link(number - 1) if number > 1 else "", older=link(number + 1) if len(found) > 100 else "")
 
