@@ -7,7 +7,7 @@ cd "$DIR"
 
 apt-get update
 apt-get install -y python3 python3-venv python3-pip
-python3 -m venv .venv
+python3 -m venv --clear .venv   # rebuild: a copied .venv does not work
 .venv/bin/pip install -r requirements.txt
 
 [ -f .env ] || cp .env.example .env

@@ -54,7 +54,7 @@ and restart: `sudo systemctl restart hisabcrm`
 ### 3. HTTPS (do not skip)
 
 Without HTTPS, passwords and card numbers travel openly on the internet. The app listens only on the
-server itself (`127.0.0.1:8800`) until you put HTTPS in front of it.
+server itself (`127.0.0.1:8791`) until you put HTTPS in front of it.
 
 If ports 80 and 443 are free on your VPS:
 
@@ -67,7 +67,7 @@ Add this (for IP `203.0.113.5` write `203-0-113-5.sslip.io`, or use your own dom
 
 ```
 203-0-113-5.sslip.io {
-    reverse_proxy 127.0.0.1:8800
+    reverse_proxy 127.0.0.1:8791
 }
 ```
 
@@ -76,7 +76,7 @@ sudo systemctl reload caddy
 ```
 
 Open `https://203-0-113-5.sslip.io` on your phone, then choose **Add to Home screen**.
-If another web server already uses ports 80 / 443, add a proxy to `127.0.0.1:8800` in that server instead.
+If another web server already uses ports 80 / 443, add a proxy to `127.0.0.1:8791` in that server instead.
 
 ## Update later
 
@@ -109,4 +109,4 @@ python manage.py boss
 python run.py
 ```
 
-Open http://127.0.0.1:8800
+Open http://127.0.0.1:8791
