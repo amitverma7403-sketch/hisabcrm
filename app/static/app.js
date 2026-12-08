@@ -95,19 +95,33 @@ document.addEventListener("click", (event) => {
 });
 
 // ---- switch pages without reloading ----
-const pages = new Map(); // address -> HTML already fetched (memory only)
+const pages = new Map(); // address -> page already fetched (memory only)
+const pending = new Map(); // address -> request still on its way
 let typed = false;
 let latest = 0;
 
 const cacheable = (url) => !new URL(url, location.href).pathname.startsWith("/cards");
+const busy = (on) => document.body.classList.toggle("loading", on);
 
-async function fetchPage(url) {
-  const response = await fetch(url, { credentials: "same-origin" });
-  const type = response.headers.get("content-type") || "";
-  if (!response.ok || !type.includes("text/html") || new URL(response.url).pathname === "/login") throw new Error();
-  const page = { html: await response.text(), url: response.url, at: Date.now() };
-  if (cacheable(url)) pages.set(url, page);
-  return page;
+async function download(url) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 20000);
+  try {
+    const response = await fetch(url, { credentials: "same-origin", signal: abort.signal });
+    const type = response.headers.get("content-type") || "";
+    if (!response.ok || !type.includes("text/html") || new URL(response.url).pathname === "/login") throw new Error();
+    const page = { html: await response.text(), url: response.url, at: Date.now() };
+    if (cacheable(url)) pages.set(url, page);
+    return page;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// one request per address, even if hover, touch and click all ask for it
+function fetchPage(url) {
+  if (!pending.has(url)) pending.set(url, download(url).finally(() => pending.delete(url)));
+  return pending.get(url);
 }
 
 function render(page) {
@@ -129,11 +143,14 @@ async function visit(target, push = true) {
   if (push) history.pushState({}, "", url);
   if (known) {
     render(known); // show at once, then check for newer data
+    busy(false);
     if (push) scrollTo(0, 0);
-  } else document.body.classList.add("loading");
+    if (Date.now() - known.at < 5000) return;
+  } else busy(true);
   try {
     const fresh = await fetchPage(url);
     if (mine !== latest) return;
+    busy(false);
     if (fresh.url !== url) history.replaceState({}, "", fresh.url);
     if (!known) {
       render(fresh);
@@ -143,6 +160,29 @@ async function visit(target, push = true) {
     if (mine === latest) location.href = url;
   }
 }
+
+// fetch the menu pages quietly, one at a time, so the first tap is instant
+async function preload() {
+  const links = [...document.querySelectorAll(".side nav a, .tabbar a, .seg a")];
+  for (const url of new Set(links.map((a) => a.href))) {
+    if (/\.(xlsx|db)$/.test(url) || !cacheable(url) || url === location.href || pages.has(url)) continue;
+    await fetchPage(url).catch(() => {});
+  }
+}
+addEventListener("load", () => setTimeout(preload, 300));
+
+// show that a form is being saved, and ignore a second tap
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || form.method !== "post") return;
+  if (form.dataset.sent) return event.preventDefault();
+  form.dataset.sent = "1";
+  busy(true);
+});
+addEventListener("pageshow", () => {
+  busy(false);
+  document.querySelectorAll("form[data-sent]").forEach((form) => delete form.dataset.sent);
+});
 
 function softLink(event) {
   const link = event.target.closest("a[href]");
@@ -164,7 +204,7 @@ function warm(event) {
   const link = softLink(event);
   if (!link || !cacheable(link.href)) return;
   const known = pages.get(link.href);
-  if (!known || Date.now() - known.at > 15000) fetchPage(link.href).catch(() => {});
+  if (!known || Date.now() - known.at > 5000) fetchPage(link.href).catch(() => {});
 }
 document.addEventListener("touchstart", warm, { passive: true });
 document.addEventListener("mouseover", warm);
