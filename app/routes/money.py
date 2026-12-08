@@ -1,6 +1,7 @@
 """Home dashboard, expenses, team report, Excel export, backup."""
 import io
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, Response
@@ -9,7 +10,7 @@ from openpyxl.styles import Font
 
 from .. import db, jobs, telegram
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
-from ..util import (FormError, active_due, principal, clean, inr, iso_date, log, need, next_due, now, paise, profit, today)
+from ..util import (FormError, active_due, principal, clean, inr, iso_date, log, need, note, next_due, now, paise, profit, today)
 from ..web import go, page
 from .khata import contacts_with_balance
 from .orders import SELECT, own
@@ -129,6 +130,30 @@ def team_report(request: Request, day: str = "", user=Depends(boss_user)):
     return page(request, "report.html", people=people, day=day)
 
 
+@router.get("/activity")
+def activity(request: Request, who: str = "", day: str = "", q: str = "", page_no: str = "1",
+             user=Depends(boss_user)):
+    where, args = ["1=1"], []
+    if who.isdecimal():
+        where.append("a.user_id=?")
+        args.append(int(who))
+    day = iso_date(day, required=False)
+    if day:
+        where.append("substr(a.at,1,10)=?")
+        args.append(day)
+    q = q.strip()
+    if q:
+        where.append("a.text LIKE ?")
+        args.append(f"%{q}%")
+    number = max(int(page_no), 1) if page_no.isdecimal() else 1
+    found = db.rows(f"SELECT a.*, u.name AS by_name FROM activity a JOIN users u ON u.id=a.user_id "
+                    f"WHERE {' AND '.join(where)} ORDER BY a.id DESC LIMIT 101 OFFSET ?", *args, (number - 1) * 100)
+    link = lambda n: "/activity?" + urlencode({"who": who, "day": day, "q": q, "page_no": n})
+    return page(request, "activity.html", entries=found[:100], who=who, day=day, q=q,
+                members=db.rows("SELECT id, name FROM users ORDER BY name"),
+                newer=link(number - 1) if number > 1 else "", older=link(number + 1) if len(found) > 100 else "")
+
+
 def sheet(book, name, header, rows):
     ws = book.create_sheet(name)
     ws.append(header)
@@ -145,6 +170,7 @@ def sheet(book, name, header, rows):
 
 @router.get("/export.xlsx")
 def export(user=Depends(boss_user)):
+    note(user, "Downloaded Excel")
     book = Workbook()
     book.remove(book.active)
     money = lambda v: (v or 0) / 100
@@ -175,6 +201,7 @@ def export(user=Depends(boss_user)):
 
 @router.get("/backup.db")
 def backup(user=Depends(boss_user)):
+    note(user, "Downloaded backup")
     path = jobs.make_backup()
     return FileResponse(path, filename=path.name, media_type="application/octet-stream")
 

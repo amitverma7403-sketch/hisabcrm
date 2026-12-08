@@ -146,6 +146,11 @@ dt:first-of-type,dt:first-of-type+dd{border-top:0}
 .stack{display:grid;gap:10px;margin-bottom:16px}
 .stack .box{margin:0}
 details[open]>summary.btn{margin-bottom:16px}
+.panel>summary{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+.panel>summary svg{color:var(--acc)}.panel>summary span{flex:1}
+.panel>summary i{font-style:normal;color:var(--mut);transition:transform .15s}
+.panel[open]>summary i{transform:rotate(180deg)}
+.panel[open]>summary{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
 
 /* cards */
 .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
@@ -205,6 +210,40 @@ label.inline{display:flex;align-items:center;gap:8px;margin:0}label.inline input
 body.loading::before{content:"";position:fixed;z-index:50;inset:0 0 auto 0;height:3px;background:var(--acc);animation:load 1s ease-in-out infinite}
 @keyframes load{0%{transform:scaleX(0);transform-origin:left}50%{transform:scaleX(.7);transform-origin:left}100%{transform:scaleX(0);transform-origin:right}}
 
+/* edit / duplicate on every row */
+.row-actions{display:flex;gap:6px;margin-top:7px}
+.row-actions .btn,.row-actions button{min-height:28px;padding:2px 9px;font-size:12px;font-weight:600;color:var(--text)}
+.row-actions svg{width:14px;height:14px}
+.mobile-item{border-top:1px solid var(--line)}.mobile-item:first-child{border-top:0}
+.mobile-item .pick-row{border:0}
+.mobile-item .row-actions{margin:0;padding:0 16px 12px}
+.mobile-item .row-actions>*{flex:1;min-height:36px;font-size:13px}
+
+dialog{width:min(420px,calc(100vw - 24px));border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);padding:20px}
+dialog::backdrop{background:rgb(8 15 22/.55)}
+dialog h2{margin-bottom:6px}
+.dialog-buttons{display:flex;gap:10px;justify-content:flex-end}.dialog-buttons button{flex:1}
+
+/* scan */
+.scan-field{display:flex;gap:8px;margin-top:5px}.scan-field input{margin:0!important;flex:1;min-width:0}
+.scan-field button{width:48px;padding:0;color:var(--acc)}
+.scanner{position:fixed;inset:0;z-index:100;background:rgb(8 15 22/.92);display:flex;align-items:center;justify-content:center;padding:14px}
+.scanner>div{width:min(460px,100%);color:#fff;text-align:center}
+.scanner .view{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;width:100%}
+.scanner video{width:100%;height:100%;object-fit:cover}
+.scanner .view::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:2px;background:#4cc9ff;box-shadow:0 0 10px #4cc9ff}
+.scanner p{margin:12px 0;font-size:14px}
+.scanner .dialog-buttons{flex-wrap:wrap}.scanner .dialog-buttons>*{flex:1;margin:0;white-space:nowrap}
+
+/* bills, log, pager */
+.bill{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.bill a{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.upload{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.upload input{flex:1;min-width:0}
+input[type=file]{padding:8px;max-width:100%}
+.search.wrap{flex-wrap:wrap;margin-bottom:14px}
+.pager{display:flex;gap:10px;justify-content:center}
+.row .grow{line-height:1.4}
+
 /* ===== phone and small tablet: app layout ===== */
 @media (max-width:899px){
   body{font-size:15px}
@@ -225,6 +264,12 @@ body.loading::before{content:"";position:fixed;z-index:50;inset:0 0 auto 0;heigh
   .stats.one{grid-template-columns:1fr}
   .picks{grid-template-columns:1fr 1fr}
   .rate-row{grid-template-columns:minmax(0,1fr) 130px}
+  .search.wrap>select,.search.wrap>input[type=date]{flex:1;min-width:0}
+  .search.wrap>input[name=q]{flex-basis:60%}
+  /* phone: details, bill, actions, then history */
+  .cols.order-cols{display:flex;flex-direction:column;align-items:stretch}
+  .order-cols>.left-col{display:contents}
+  .order-cols .history{order:1}
   .stat{padding:12px}.stat b{font-size:20px}.stat.wide{grid-column:1/-1}
   .box{padding:14px;margin-bottom:12px}
   .chart{gap:3px;height:130px}.chart>div:nth-child(odd) small{visibility:hidden}

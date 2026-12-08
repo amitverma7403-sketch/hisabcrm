@@ -11,6 +11,10 @@ udhaar, expenses, team logins and Telegram alerts. Made for phone screens.
 | Orders → Pending | Mark **delivered** (asks IMEI / serial) or **cancelled** |
 | Orders → Catalog | Delivered items in stock. Mark **sold** with buyer and rate |
 | Orders → Sold | Profit per item = selling rate − buying amount − commission |
+| Edit / Duplicate | Buttons on every order in the list. Every detail can be corrected, also IMEI and selling rate |
+| Bill | Photo or PDF on a delivered item. A **With GST** item cannot be sold without it |
+| Scan | Camera button next to IMEI / serial, back or front camera (live camera needs HTTPS) |
+| Activity log (boss) | Who did what and when, with old → new values |
 | Udhaar | Money to take and to give, permanent members, history |
 | Expenses | Name, amount, date |
 | Cards (boss) | Full number with one-tap copy, bill date, due date, mark bill paid |
@@ -77,6 +81,7 @@ sudo systemctl reload caddy
 
 Open `https://203-0-113-5.sslip.io` on your phone, then choose **Add to Home screen**.
 If another web server already uses ports 80 / 443, add a proxy to `127.0.0.1:8791` in that server instead.
+With nginx also add `client_max_body_size 12m;`, otherwise bill uploads are refused.
 
 ## Update later
 
@@ -92,6 +97,7 @@ Everything is in the `data/` folder:
 
 - `data/crm.db` – your records (a copy is saved daily in `data/backups/`, last 30 kept)
 - `data/secret.key` – unlocks the saved card numbers
+- `data/bills/` – uploaded bill files. **Download backup does not include them**; copy this folder yourself
 
 Copy `secret.key` once to a safe place away from the VPS. Without it a restored backup cannot show the
 card numbers. Download a backup from **More → Download backup** now and then.

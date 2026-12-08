@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block heading %}{{ o.model }} {{ o.variant }}{% endblock %}
-{% block actions %}<a class="btn" href="/orders/{{ o.id }}/edit">Edit</a>{% endblock %}
+{% block actions %}<a class="btn" href="/orders/{{ o.id }}/edit">{{ ui.icon('edit') }}<span class="desktop-only">Edit</span></a>
+<button type="button" data-duplicate="/orders/{{ o.id }}/duplicate" data-name="{{ o.model }} {{ o.variant or '' }}">{{ ui.icon('copy') }}<span class="desktop-only">Duplicate</span></button>{% endblock %}
 {% block body %}
 {% set serial_label = {'mobile': 'IMEI', 'laptop': 'Serial no'}.get(o.category, 'IMEI / Serial') %}
 {% macro post(path, label, confirm='', cls='') %}
@@ -8,7 +9,8 @@
   {{ ui.csrf(user) }}<button class="block {{ cls }}">{{ label }}</button>
 </form>
 {% endmacro %}
-<div class="cols wide-left">
+<div class="cols wide-left order-cols">
+  <div class="left-col">
   <section class="box">
     <div class="box-head"><h2>Order details</h2>{{ ui.status(o) }}</div>
     <dl>
@@ -36,25 +38,50 @@
     </dl>
   </section>
 
+  <section class="box">
+    <div class="box-head"><h2>Bill</h2>{% if o.gst == 'with' %}<span class="chip {{ 'ok' if bills else 'bad' }}">{{ 'GST bill added' if bills else 'GST bill missing' }}</span>{% endif %}</div>
+    {% for b in bills %}
+    <div class="bill">
+      <a href="/bills/{{ b.id }}" target="_blank" rel="noopener">{{ ui.icon('file') }}<span>{{ b.original or 'Bill' }}</span></a>
+      {% if user.boss %}<form method="post" action="/bills/{{ b.id }}/delete" data-confirm="Delete this bill file?">{{ ui.csrf(user) }}<button class="small danger">Delete</button></form>{% endif %}
+    </div>
+    {% endfor %}
+    {% if o.status == 'delivered' %}
+    <form method="post" action="/orders/{{ o.id }}/bill" enctype="multipart/form-data" class="upload">
+      {{ ui.csrf(user) }}
+      <input type="file" name="bill" accept="image/*,application/pdf" multiple required aria-label="Bill file">
+      <button>Upload bill</button>
+    </form>
+    {% elif not bills %}<small>You can add the bill when the item is delivered.</small>{% endif %}
+  </section>
+
+  <section class="box history">
+    <h2>History</h2>
+    {% for h in history %}<div class="log">{{ h.text }}<small>{{ h.at[:10]|day }} {{ h.at[11:16] }} · {{ h.by_name }}</small></div>
+    {% else %}<small>No changes recorded yet.</small>{% endfor %}
+  </section>
+  </div>
+
   <div class="stack">
     {% if o.status == 'ordered' %}
-    <details class="box" open>
-      <summary class="btn primary block">{{ ui.icon('box') }}Mark as delivered</summary>
-      <form method="post" action="/orders/{{ o.id }}/delivered">
+    <details class="box panel" open>
+      {{ ui.panel('Delivery details', 'box') }}
+      <form method="post" action="/orders/{{ o.id }}/delivered" enctype="multipart/form-data">
         {{ ui.csrf(user) }}
-        <label>{{ serial_label }} *<input name="serial" required autocapitalize="characters" {% if o.category == 'mobile' %}inputmode="numeric" placeholder="15 digits"{% endif %}></label>
-        {% if o.category == 'mobile' %}<label>IMEI 2 (optional)<input name="serial2" inputmode="numeric"></label>{% endif %}
+        {{ ui.scan_input(serial_label ~ ' *', 'serial', o.category == 'mobile', required=true, placeholder='15 digits' if o.category == 'mobile' else '') }}
+        {% if o.category == 'mobile' %}{{ ui.scan_input('IMEI 2 (optional)', 'serial2') }}{% endif %}
         <label>Delivered on<input type="date" name="delivered_date" value="{{ today }}"></label>
-        <button class="primary block">Save as delivered</button>
+        <label>Bill photo or PDF{{ ' (needed before selling)' if o.gst == 'with' else ' (optional)' }}<input type="file" name="bill" accept="image/*,application/pdf" multiple></label>
+        <button class="primary block">Mark as delivered</button>
       </form>
     </details>
     {{ post('cancel', 'Mark as cancelled', 'Mark this order as cancelled?', 'danger') }}
     {% endif %}
 
     {% if o.status == 'delivered' and not o.sold_date %}
-    <details class="box">
-      <summary class="btn primary block">{{ ui.icon('sold') }}Mark as sold</summary>
-      <form method="post" action="/orders/{{ o.id }}/sold">
+    <details class="box panel">
+      {{ ui.panel('Sell this item', 'sold') }}
+      <form method="post" action="/orders/{{ o.id }}/sold" enctype="multipart/form-data">
         {{ ui.csrf(user) }}
         <label>Customer / shopkeeper name *<input name="buyer" list="buyers" required></label>
         <label>Mobile no<input name="buyer_mobile" inputmode="tel"></label>
@@ -64,30 +91,13 @@
           <label>Received now ₹<input name="received" inputmode="decimal" placeholder="Blank = full"></label>
         </div>
         <label>Sold date<input type="date" name="sold_date" value="{{ today }}"></label>
-        <button class="primary block">Save sale</button>
+        {% if o.gst == 'with' and not bills %}<label class="red">GST item: bill photo or PDF *<input type="file" name="bill" accept="image/*,application/pdf" multiple required></label>{% endif %}
+        <button class="primary block">Mark as sold</button>
       </form>
     </details>
     <datalist id="buyers">{% for c in contacts %}<option value="{{ c.name }}">{{ c.mobile }}</option>{% endfor %}</datalist>
     {% endif %}
 
-    <details class="box">
-      <summary class="btn block">Duplicate order</summary>
-      <form method="post" action="/orders/{{ o.id }}/duplicate">
-        {{ ui.csrf(user) }}
-        <label>How many copies? *<input name="copies" type="number" inputmode="numeric" min="1" max="50" value="1" required></label>
-        <label>Card
-          <select name="card_id">
-            <option value="same">Same ({{ o.card_ref ~ ' •••• ' ~ o.card_last4 if o.card_last4 else 'No card' }})</option>
-            {% if o.card_last4 %}<option value="">No card</option>{% endif %}
-            {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}
-          </select></label>
-        <div class="fields">
-          <label>Payment mode<select name="pay_type"><option value="">Same</option><option value="flat">Flat</option><option value="emi">EMI</option></select></label>
-          <label>Amount ₹<input name="amount" inputmode="decimal" placeholder="Same"></label>
-        </div>
-        <button class="primary block">Make copies</button>
-      </form>
-    </details>
 
     {% if o.sold_date %}{{ post('unsell', 'Undo sale', 'Remove this sale? Its udhaar entry is removed too.') }}
     {% elif o.status != 'ordered' %}{{ post('restore', 'Move back to pending', 'Move back to pending? IMEI / serial will be cleared.') }}{% endif %}
@@ -98,4 +108,5 @@
     {% endif %}
   </div>
 </div>
+{{ ui.duplicate_dialog(user, cards) }}
 {% endblock %}

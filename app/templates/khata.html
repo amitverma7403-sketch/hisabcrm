@@ -20,8 +20,8 @@
       <button class="primary block">Save</button>
     </form>
     {% if user.boss %}
-    <details class="box">
-      <summary class="btn block">{{ 'Change principal' if principal is not none else 'Set principal' }}</summary>
+    <details class="box panel">
+      {{ ui.panel('Change principal' if principal is not none else 'Set principal', 'wallet') }}
       <form method="post" action="/khata/principal">
         {{ ui.csrf(user) }}
         <label>Money you have now ₹<input name="amount" inputmode="decimal" required></label>

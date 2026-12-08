@@ -57,7 +57,7 @@ document.addEventListener("submit", (event) => {
   }
   if ("nosave" in form.dataset) return;
   const values = {};
-  new FormData(form).forEach((value, key) => { if (!SKIP.includes(key)) values[key] = value; });
+  new FormData(form).forEach((value, key) => { if (!SKIP.includes(key) && typeof value === "string") values[key] = value; });
   try {
     sessionStorage.setItem("lastForm", JSON.stringify({ path: location.pathname, action: form.getAttribute("action"), values }));
   } catch (e) {}
@@ -125,6 +125,7 @@ function fetchPage(url) {
 }
 
 function render(page) {
+  stopScanner();
   const next = new DOMParser().parseFromString(page.html, "text/html");
   next.querySelectorAll("script").forEach((script) => script.remove());
   const side = document.querySelector(".side");
@@ -137,6 +138,7 @@ function render(page) {
 }
 
 async function visit(target, push = true) {
+  stopScanner();
   const url = new URL(target, location.href).href;
   const mine = ++latest;
   const known = pages.get(url);
@@ -155,7 +157,7 @@ async function visit(target, push = true) {
     if (!known) {
       render(fresh);
       if (push) scrollTo(0, 0);
-    } else if (fresh.html !== known.html && !typed) render(fresh);
+    } else if (fresh.html !== known.html && !typed && !document.querySelector("dialog[open], .scanner")) render(fresh);
   } catch (e) {
     if (mine === latest) location.href = url;
   }
@@ -247,3 +249,47 @@ document.addEventListener("input", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && event.target.matches("[data-filter]")) event.preventDefault();
 });
+
+// ---- duplicate from the list ----
+document.addEventListener("click", (event) => {
+  const open = event.target.closest("[data-duplicate]");
+  if (open) {
+    const dialog = document.getElementById("duplicate");
+    const form = dialog.querySelector("form");
+    form.reset();
+    delete form.dataset.sent;
+    form.setAttribute("action", open.dataset.duplicate);
+    dialog.querySelector("[data-duplicate-name]").textContent = open.dataset.name;
+    dialog.showModal();
+  }
+  if (event.target.closest("[data-close]")) event.target.closest("dialog").close();
+});
+
+// ---- shrink bill photos before upload (phone photos are very large) ----
+document.addEventListener("change", async (event) => {
+  const input = event.target;
+  if (!input.matches('input[type=file][name="bill"]') || !window.DataTransfer) return;
+  const form = input.form;
+  const buttons = [...form.querySelectorAll("button:not([type=button])")];
+  buttons.forEach((b) => (b.disabled = true));
+  try {
+    const out = new DataTransfer();
+    for (const file of input.files) out.items.add(await shrink(file));
+    input.files = out.files;
+  } catch (e) {
+  } finally {
+    buttons.forEach((b) => (b.disabled = false));
+  }
+});
+
+async function shrink(file) {
+  if (!file.type.startsWith("image/") || file.size < 900000) return file;
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.82));
+  return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+}

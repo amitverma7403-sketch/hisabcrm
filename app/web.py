@@ -8,6 +8,7 @@ from . import config, util
 
 templates = Jinja2Templates(directory=str(config.ROOT / "app" / "templates"))
 templates.env.filters.update(inr=util.inr, rupees=util.rupees, day=util.nice_date)
+templates.env.finalize = lambda value: "" if value is None else value  # never print "None" in a field
 # changes whenever a static file changes, so browsers can cache them for a long time
 VERSION = str(int(max(f.stat().st_mtime for f in (config.ROOT / "app" / "static").glob("*.*"))))
 templates.env.globals.update(profit=util.profit, v=VERSION)

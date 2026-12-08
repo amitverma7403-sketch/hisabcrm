@@ -3,6 +3,11 @@
 {% block body %}
 <form method="post" action="/orders/bulk-sell" class="form-page">
   {{ ui.csrf(user) }}
+  {% if missing %}
+  <div class="flash bad">Upload the GST bill first for:
+    {% for o in missing %}<a href="/orders/{{ o.id }}">{{ o.model }} ({{ o.serial }})</a>{{ ', ' if not loop.last }}{% endfor %}
+  </div>
+  {% endif %}
   <section class="box">
     <h2>Buyer</h2>
     <div class="fields">

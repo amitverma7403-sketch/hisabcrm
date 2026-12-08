@@ -2,6 +2,10 @@
 {% block heading %}{{ heading }}{% endblock %}
 {% block actions %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
+{% macro actions(o) %}<div class="row-actions">
+  <a class="btn small" href="/orders/{{ o.id }}/edit">{{ ui.icon('edit') }}Edit</a>
+  <button type="button" class="small" data-duplicate="/orders/{{ o.id }}/duplicate" data-name="{{ o.model }} {{ o.variant or '' }}">{{ ui.icon('copy') }}Duplicate</button>
+</div>{% endmacro %}
 <div class="toolbar">
   <div class="seg">
   {% for key, label in [('ordered','Pending'),('stock','Catalog'),('sold','Sold'),('cancelled','Cancelled')] %}
@@ -45,7 +49,7 @@
   <tr data-href="/orders/{{ o.id }}">
     {% if pick %}<td class="tick"><input type="checkbox" name="id" value="{{ o.id }}" form="bulk" data-pick aria-label="Select {{ o.model }}"></td>{% endif %}
     <td><div class="item-cell"><span class="type">{{ ui.type_icon(o.category) }}</span>
-      <div><a href="/orders/{{ o.id }}">{{ o.model }}</a><small>{{ o.variant }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}</small>{% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}</div></div></td>
+      <div><a href="/orders/{{ o.id }}">{{ o.model }}</a><small>{{ o.variant }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}</small>{% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}{{ actions(o) }}</div></div></td>
     <td>{{ o.platform or '-' }}<small>{{ o.order_ref }}</small></td>
     <td>{% if o.card_last4 %}{{ o.card_ref }}<small class="mono">•••• {{ o.card_last4 }}</small>{% if o.card_status == 'pending' %}<span class="chip warn">Unpaid</span>{% endif %}{% else %}<span class="muted">No card</span>{% endif %}</td>
     {% if view in ['stock','sold'] %}<td class="mono">{{ o.serial }}</td>{% endif %}
@@ -60,6 +64,7 @@
 
 <div class="rows mobile-only">
 {% for o in orders %}
+<div class="mobile-item">
 <div class="pick-row">
 {% if pick %}<label class="tick"><input type="checkbox" name="id" value="{{ o.id }}" form="bulk" data-pick aria-label="Select {{ o.model }}"></label>{% endif %}
 <a class="row" href="/orders/{{ o.id }}">
@@ -83,7 +88,10 @@
   </div>
 </a>
 </div>
+{{ actions(o) }}
+</div>
 {% endfor %}
 </div>
 {% endif %}
+{{ ui.duplicate_dialog(user, cards) }}
 {% endblock %}

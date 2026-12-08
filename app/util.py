@@ -125,9 +125,29 @@ def bill_date_for(bill_day, due: date):
             return bill
 
 
-def log(con, user, text):
-    con.execute("INSERT INTO activity(user_id, at, text) VALUES(?,?,?)",
-                (user["id"], now().isoformat(timespec="seconds"), text))
+def log(con, user, text, order_id=None):
+    con.execute("INSERT INTO activity(user_id, at, text, order_id) VALUES(?,?,?,?)",
+                (user["id"], now().isoformat(timespec="seconds"), text[:2000], order_id))
+
+
+def note(user, text, order_id=None):
+    """Log an event when there is no open database connection."""
+    with db.connect() as con:
+        log(con, user, text, order_id)
+
+
+def changes(old, new: dict, labels: dict) -> str:
+    """'Order ID: A1 → A2; Mail: x → y' for every labelled field that changed."""
+    found = []
+    for field, label in labels.items():
+        if field not in new:
+            continue
+        show = inr if field in ("amount", "commission", "sold_price") else str
+        before, after = old[field], new[field]
+        if (before or "") != (after or ""):
+            text = lambda v: show(v) if v not in (None, "") else "empty"
+            found.append(f"{label}: {text(before)} → {text(after)}")
+    return "; ".join(found)
 
 
 def principal():

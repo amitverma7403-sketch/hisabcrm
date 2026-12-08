@@ -46,11 +46,15 @@ CREATE TABLE IF NOT EXISTS expenses(
   note TEXT, created_by INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS activity(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, at TEXT NOT NULL, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bills(
+  id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, stored TEXT NOT NULL, original TEXT,
+  uploaded_by INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
 
-NEW_COLUMNS = [("cards", "expiry", "TEXT"), ("cards", "cvv_enc", "BLOB"), ("expenses", "created_at", "TEXT")]
+NEW_COLUMNS = [("cards", "expiry", "TEXT"), ("cards", "cvv_enc", "BLOB"), ("expenses", "created_at", "TEXT"),
+               ("activity", "order_id", "INTEGER")]
 
 
 def db_path():

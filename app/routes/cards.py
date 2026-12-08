@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 
 from .. import db
 from ..security import boss_user, check_csrf, decrypt, encrypt
-from ..util import (FormError, active_due, bill_date_for, clean, log, need, next_due, now)
+from ..util import (FormError, active_due, bill_date_for, changes, clean, log, need, next_due, now)
 from ..web import go, page
 
 router = APIRouter()
@@ -98,6 +98,17 @@ async def save(request, user, card_id=None):
         "notes": clean(form, "notes", 500),
         "active": 0 if form.get("inactive") else 1,
     }
+    old = db.one("SELECT * FROM cards WHERE id=?", card_id) if card_id else None
+    what = ""
+    if old:
+        what = changes(old, data, {"ref_name": "Name", "bank": "Bank", "owner_type": "Whose", "bill_day": "Bill date",
+                                   "due_day": "Due date", "notes": "Note", "active": "In use"})
+        if decrypt(old["number_enc"]) != number:
+            what += "; card number changed"
+        if (old["expiry"] or "") != data["expiry"]:
+            what += "; expiry changed"
+        if decrypt(old["cvv_enc"]) != cvv:
+            what += "; CVV changed"
     with db.connect() as con:
         if card_id:
             con.execute(f"UPDATE cards SET {','.join(f'{k}=?' for k in data)} WHERE id=?",
@@ -107,7 +118,8 @@ async def save(request, user, card_id=None):
         else:
             con.execute(f"INSERT INTO cards({','.join(data)}) VALUES({','.join('?' * len(data))})",
                         list(data.values()))
-        log(con, user, f"Saved card {data['ref_name']} ({data['last4']})")
+        log(con, user, (f"Edited card {data['ref_name']} ({data['last4']}): {what.strip('; ') or 'no change'}")
+            if old else f"Added card {data['ref_name']} ({data['last4']})")
     return go("/cards", "Card saved")
 
 
@@ -144,10 +156,13 @@ async def paid(request: Request, card_id: int, user=Depends(boss_user)):
 
 @router.post("/cards/{card_id}/delete", dependencies=[Depends(check_csrf)])
 def delete(card_id: int, user=Depends(boss_user)):
+    card = db.one("SELECT ref_name, last4 FROM cards WHERE id=?", card_id)
+    if not card:
+        raise FormError("Card not found")
     with db.connect() as con:
         con.execute("UPDATE orders SET card_id=NULL WHERE card_id=?", (card_id,))
         for table in ("card_paid", "reminder_log"):
             con.execute(f"DELETE FROM {table} WHERE card_id=?", (card_id,))
         con.execute("DELETE FROM cards WHERE id=?", (card_id,))
-        log(con, user, f"Deleted card #{card_id}")
+        log(con, user, f"Deleted card {card['ref_name']} ({card['last4']})")
     return go("/cards", "Card deleted")

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Request
 
 from .. import db, security, telegram
 from ..security import boss_user, check_csrf, current_user
-from ..util import FormError, clean, log, need
+from ..util import FormError, clean, log, need, note
 from ..web import go, page
 
 router = APIRouter()
@@ -23,8 +23,11 @@ async def login(request: Request):
     row = db.one("SELECT * FROM users WHERE username=? AND active=1", username)
     if not row or not security.check_password(str(form.get("password") or ""), row["password"]):
         security.failed_attempt(key)
+        if row:
+            note(row, "Wrong password tried on this login")
         return go("/login", err="Wrong username or password")
     security.clear_attempts(key)
+    note(row, "Logged in")
     response = go("/")
     response.set_cookie(security.COOKIE, security.create_session(row["id"]), httponly=True, samesite="lax",
                         secure=request.url.scheme == "https", max_age=security.SESSION_DAYS * 86400)
@@ -32,7 +35,8 @@ async def login(request: Request):
 
 
 @router.post("/logout", dependencies=[Depends(check_csrf)])
-def logout(request: Request):
+def logout(request: Request, user=Depends(current_user)):
+    note(user, "Logged out")
     security.end_session(request.cookies.get(security.COOKIE))
     response = go("/login")
     response.delete_cookie(security.COOKIE)
@@ -58,6 +62,7 @@ async def password(request: Request, user=Depends(current_user)):
     if not security.check_password(str(form.get("old") or ""), row["password"]):
         raise FormError("Old password is wrong")
     db.run("UPDATE users SET password=? WHERE id=?", security.hash_password(good_password(form)), user["id"])
+    note(user, "Changed own password")
     return go("/more", "Password changed")
 
 
@@ -93,4 +98,5 @@ async def change_member(request: Request, member_id: int, user=Depends(boss_user
         db.run("UPDATE users SET active=? WHERE id=?", 0 if member["active"] else 1, member_id)
         message = "Access removed" if member["active"] else "Access restored"
     db.run("DELETE FROM sessions WHERE user_id=?", member_id)
+    note(user, f"{message}: {member['name']}")
     return go("/team", message)

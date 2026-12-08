@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Request
 
 from .. import db
 from ..security import Forbidden, boss_user, check_csrf, current_user
-from ..util import FormError, clean, inr, iso_date, log, need, now, paise, principal, today
+from ..util import FormError, clean, inr, iso_date, log, need, note, now, paise, principal, today
 from ..web import go, page
 
 router = APIRouter()
@@ -54,6 +54,7 @@ async def add_contact(request: Request, user=Depends(current_user)):
     with db.connect() as con:
         contact = find_or_create_contact(con, name, clean(form, "mobile", 20), "other", user,
                                          1 if form.get("permanent") else 0)
+        log(con, user, f"Saved udhaar person {name} {clean(form, 'mobile', 20)}".strip())
         if amount:
             con.execute("INSERT INTO khata(contact_id, kind, amount, entry_date, created_by) VALUES(?,?,?,?,?)",
                         (contact, kind, amount, today(), user["id"]))
@@ -110,6 +111,7 @@ async def add_entry(request: Request, contact_id: int, user=Depends(current_user
 def permanent(contact_id: int, user=Depends(current_user)):
     contact = get_contact(contact_id, user)
     db.run("UPDATE contacts SET permanent=? WHERE id=?", 0 if contact["permanent"] else 1, contact_id)
+    note(user, f"{contact['name']} {'removed from' if contact['permanent'] else 'made a'} permanent member")
     return go(f"/khata/{contact_id}", "Updated")
 
 
@@ -120,5 +122,6 @@ def delete_entry(entry_id: int, user=Depends(boss_user)):
         raise FormError("Entry not found")
     with db.connect() as con:
         con.execute("DELETE FROM khata WHERE id=?", (entry_id,))
-        log(con, user, f"Deleted udhaar entry {inr(entry['amount'])}")
+        person = con.execute("SELECT name FROM contacts WHERE id=?", (entry["contact_id"],)).fetchone()
+        log(con, user, f"Deleted udhaar entry: {KINDS[entry['kind']]} {inr(entry['amount'])} - {person['name']}")
     return go(f"/khata/{entry['contact_id']}", "Entry deleted")

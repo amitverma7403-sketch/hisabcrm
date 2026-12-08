@@ -17,4 +17,33 @@
 
 {% macro type_icon(category) %}{{ icon({'laptop': 'laptop', 'mobile': 'phone'}.get(category, 'box')) }}{% endmacro %}
 
+{% macro panel(title, ico) %}<summary>{{ icon(ico) }}<span>{{ title }}</span><i>▾</i></summary>{% endmacro %}
+
+{% macro duplicate_dialog(user, cards) %}
+<dialog id="duplicate">
+  <form method="post" action="">
+    {{ csrf(user) }}
+    <h2>Duplicate order</h2>
+    <p data-duplicate-name></p>
+    <label>How many copies? *<input name="copies" type="number" inputmode="numeric" min="1" max="50" value="1" required></label>
+    <label>Card<select name="card_id"><option value="same">Same card</option><option value="">No card</option>
+      {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}</select></label>
+    <div class="fields">
+      <label>Payment mode<select name="pay_type"><option value="">Same</option><option value="flat">Flat</option><option value="emi">EMI</option></select></label>
+      <label>Amount ₹<input name="amount" inputmode="decimal" placeholder="Same"></label>
+    </div>
+    <div class="dialog-buttons"><button type="button" data-close>Cancel</button><button class="primary">Make copies</button></div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% macro scan_input(label, name, imei=true, value='', required=false, placeholder='') %}
+<label>{{ label }}
+  <span class="scan-field">
+    <input name="{{ name }}" value="{{ value or '' }}" {{ 'required' if required }} autocapitalize="characters" autocomplete="off" placeholder="{{ placeholder }}" {{ 'inputmode=numeric'|safe if imei }}>
+    <button type="button" data-scan="{{ name }}" {{ 'data-imei'|safe if imei }} title="Scan with camera" aria-label="Scan with camera">{{ icon('camera') }}</button>
+  </span>
+</label>
+{% endmacro %}
+
 {% macro empty(text, ico='box') %}<div class="empty">{{ icon(ico) }}{{ text }}</div>{% endmacro %}

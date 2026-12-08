@@ -260,3 +260,74 @@ def test_old_database_is_upgraded(tmp_path, monkeypatch):
     db.init()
     db.init()
     assert db.one("SELECT ref_name, expiry, cvv_enc FROM cards")["ref_name"] == "Keep me"
+
+
+def upload(client, url, data=b"%PDF-1.4 test bill", name="bill.pdf", **fields):
+    return client.post(url, data={"csrf": client.csrf, **fields}, files={"bill": (name, data)},
+                       headers={"referer": "http://testserver/more"}, follow_redirects=False)
+
+
+def test_gst_item_needs_bill_before_sale(site):
+    login, _ = site
+    boss = login("boss")
+    order = add_order(boss, category="laptop", gst="with")
+    boss.submit(f"/orders/{order}/delivered", serial="SN12345")
+    sale = {"buyer": "Sharma", "price": "60000", "received": "60000"}
+    assert "bill" in boss.submit(f"/orders/{order}/sold", **sale).headers["location"]
+    assert "bill+first" in boss.get(f"/orders/bulk-sell?id={order}").text or "GST bill first" in boss.get(f"/orders/bulk-sell?id={order}").text
+    boss.submit("/orders/bulk-sell", ids=str(order), buyer="Sharma", **{f"price_{order}": "60000"})
+    assert db.one("SELECT sold_date FROM orders WHERE id=?", order)["sold_date"] is None
+
+    assert "err=" in upload(boss, f"/orders/{order}/bill", b"<script>alert(1)</script>", "x.pdf").headers["location"]
+    assert "err=" not in upload(boss, f"/orders/{order}/sold", **sale).headers["location"]
+    assert db.one("SELECT sold_date FROM orders WHERE id=?", order)["sold_date"]
+
+    bill = db.one("SELECT * FROM bills")
+    response = boss.get(f"/bills/{bill['id']}")
+    assert response.headers["content-type"] == "application/pdf" and response.content.startswith(b"%PDF")
+    ravi = login("ravi")
+    assert ravi.get(f"/bills/{bill['id']}").status_code == 403
+    assert upload(ravi, f"/orders/{order}/bill").status_code == 403
+    assert ravi.submit(f"/bills/{bill['id']}/delete").status_code == 403
+
+    path = config.data_dir() / "bills" / bill["stored"]
+    boss.submit(f"/orders/{order}/delete")
+    assert not path.exists() and not db.one("SELECT * FROM bills")
+
+
+def test_edit_everything_and_logs(site):
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    order = add_order(ravi, order_ref="OLD-1", order_email="a@x.com")
+    ravi.submit(f"/orders/{order}/delivered", serial=IMEI)
+    ravi.submit(f"/orders/{order}/sold", buyer="Sharma", price="55000", received="40000")
+    base = {"category": "mobile", "model": "iQOO 13", "variant": "12/256", "amount": "50000", "platform": "Amazon",
+            "order_date": util.today(), "card_id": "", "pay_type": "flat", "commission": "500",
+            "order_ref": "NEW-2", "order_email": "b@x.com", "serial": IMEI, "delivered_date": util.today(),
+            "sold_price": "56000", "sold_date": util.today()}
+    response = ravi.submit(f"/orders/{order}/edit", **base)
+    assert "err=" not in response.headers["location"], response.headers["location"]
+    assert db.one("SELECT SUM(amount) v FROM khata WHERE order_id=?", order)["v"] == 1600000  # 56000 - 40000
+
+    text = " | ".join(r["text"] for r in db.rows("SELECT text FROM activity"))
+    assert "Order ID: OLD-1 → NEW-2" in text and "Mail ID: a@x.com → b@x.com" in text
+    assert "Selling rate: ₹55,000 → ₹56,000" in text and "Logged in" in text
+    assert "OLD-1 → NEW-2" in boss.get("/activity").text
+    assert "OLD-1 → NEW-2" in boss.get(f"/orders/{order}").text
+    ravi_id = db.one("SELECT id FROM users WHERE username='ravi'")["id"]
+    assert "NEW-2" in boss.get(f"/activity?who={ravi_id}&day={util.today()}&q=NEW-2").text
+    assert ravi.get("/activity").status_code == 403
+    listing = ravi.get("/orders?view=sold").text
+    assert f"/orders/{order}/edit" in listing and f"/orders/{order}/duplicate" in listing
+
+
+def test_card_secrets_never_logged(site):
+    login, _ = site
+    boss = login("boss")
+    card = add_card(boss, cvv="987", expiry="12/30")
+    boss.submit(f"/cards/{card['id']}/edit", ref_name="Amit HDFC", number="5500 0000 0000 0004", cvv="654",
+                expiry="11/31", bill_day="1", due_day="20")
+    text = " | ".join(r["text"] for r in db.rows("SELECT text FROM activity"))
+    assert "CVV changed" in text and "card number changed" in text
+    for secret in ("987", "654", "4111111111111234", "5500000000000004"):
+        assert secret not in text

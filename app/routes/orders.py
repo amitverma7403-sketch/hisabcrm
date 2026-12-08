@@ -2,15 +2,24 @@ import re
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import db, telegram
+from fastapi.responses import FileResponse
+
+from .. import bills, db, telegram
 from ..security import boss_user, check_csrf, current_user, Forbidden
-from ..util import FormError, clean, inr, iso_date, log, need, nice_date, paise, profit, today
+from ..util import FormError, changes, clean, inr, iso_date, log, need, nice_date, paise, profit, today
 from ..web import go, page
 from .khata import find_or_create_contact
 
 router = APIRouter()
 PLATFORMS = ["Flipkart", "Amazon", "Croma", "Vivo", "iQOO", "OnePlus"]
 CATEGORIES = ("mobile", "laptop", "other")
+LABELS = {"category": "Category", "gst": "GST", "model": "Model", "variant": "Variant", "platform": "Bought from",
+          "order_ref": "Order ID", "amount": "Amount", "order_date": "Order date", "card_ref": "Card name",
+          "card_last4": "Card last 4", "pay_type": "Payment mode", "order_mobile": "Order mobile",
+          "order_email": "Mail ID", "card_status": "Card payment", "commission": "Commission",
+          "commission_paid": "Commission given", "expected_date": "Delivery date", "notes": "Note",
+          "serial": "IMEI / Serial", "serial2": "IMEI 2", "delivered_date": "Delivered on",
+          "sold_price": "Selling rate", "sold_date": "Sold date"}
 VIEWS = {
     "ordered": ("Pending delivery", "status='ordered'", "order_date"),
     "stock": ("Catalog / in stock", "status='delivered' AND sold_date IS NULL", "delivered_date"),
@@ -55,6 +64,7 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
         args += [f"%{q}%"] * (len(fields) + 1)
     found = db.rows(f"{sql} ORDER BY {sort} DESC, o.id DESC", *args)
     return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q,
+                cards=card_choices(),
                 total=sum(o["amount"] for o in found),
                 total_profit=sum(profit(o) for o in found) if view == "sold" else 0)
 
@@ -126,20 +136,45 @@ async def create(request: Request, user=Depends(current_user)):
     data = read_form(await request.form())
     data.update(created_by=user["id"], created_at=today() + "T00:00:00")
     with db.connect() as con:
-        con.execute(f"INSERT INTO orders({','.join(data)}) VALUES({','.join('?' * len(data))})", list(data.values()))
-        log(con, user, f"Added order: {data['model']} {data['variant']} for {inr(data['amount'])}")
+        new_id = con.execute(f"INSERT INTO orders({','.join(data)}) VALUES({','.join('?' * len(data))})",
+                             list(data.values())).lastrowid
+        log(con, user, f"Added order: {data['model']} {data['variant']} for {inr(data['amount'])}"
+            + (f", order ID {data['order_ref']}" if data["order_ref"] else "")
+            + (f", card {data['card_ref']} {data['card_last4']}" if data["card_last4"] else ""), new_id)
     return go("/orders?view=ordered", "Order saved")
 
 
 @router.post("/orders/{order_id}/edit", dependencies=[Depends(check_csrf)])
 async def update(request: Request, order_id: int, user=Depends(current_user)):
     order = get_order(order_id, user)
-    data = read_form(await request.form())
+    form = await request.form()
+    data = read_form(form)
+    if order["status"] == "delivered":  # IMEI, delivery and sale details can be corrected too
+        data["serial"] = read_serial(form, "serial", data["category"], skip=order_id)
+        second = read_serial(form, "serial2", "mobile", required=False, skip=order_id) \
+            if data["category"] == "mobile" else ""
+        data["serial2"] = "" if second == data["serial"] else second
+        data["delivered_date"] = iso_date(form.get("delivered_date"), "Delivered date")
+    pending = None
+    if order["sold_date"]:
+        data["sold_price"] = paise(form.get("sold_price"), "Selling rate")
+        data["sold_date"] = iso_date(form.get("sold_date"), "Sold date")
+        if data["sold_price"] != order["sold_price"]:  # keep the buyer's udhaar correct
+            owed = db.one("SELECT COALESCE(SUM(amount),0) v FROM khata WHERE order_id=?", order_id)["v"]
+            pending = max(data["sold_price"] - (order["sold_price"] - owed), 0)
+    what = changes(order, data, LABELS)
     with db.connect() as con:
         con.execute(f"UPDATE orders SET {','.join(f'{k}=?' for k in data)} WHERE id=?",
                     [*data.values(), order_id])
-        log(con, user, f"Edited order #{order_id}: {data['model']}")
-    return go(f"/orders/{order_id}", "Changes saved")
+        if pending is not None:
+            con.execute("DELETE FROM khata WHERE order_id=?", (order_id,))
+            if pending:
+                con.execute("INSERT INTO khata(contact_id, kind, amount, entry_date, note, order_id, created_by) "
+                            "VALUES(?,?,?,?,?,?,?)", (order["buyer_id"], "lene", pending, data["sold_date"],
+                                                      f"Balance for {data['model']}", order_id, user["id"]))
+        if what:
+            log(con, user, f"Edited {title(order)}: {what}", order_id)
+    return go(f"/orders/{order_id}", "Changes saved" if what else "Nothing was changed")
 
 
 def card_choices():
@@ -169,7 +204,14 @@ def read_buyer(form):
             iso_date(form.get("sold_date") or today(), "Sold date"))
 
 
+def needs_bill(con, order) -> bool:
+    return order["gst"] == "with" and not con.execute(
+        "SELECT 1 FROM bills WHERE order_id=?", (order["id"],)).fetchone()
+
+
 def sell(con, user, order, buyer_id, name, price, received, date):
+    if needs_bill(con, order):
+        raise FormError(f"Upload the GST bill of {title(order)} before selling it")
     changed = con.execute("UPDATE orders SET buyer_id=?, sold_price=?, sold_date=?, sold_by=? "
                           "WHERE id=? AND sold_date IS NULL", (buyer_id, price, date, user["id"], order["id"]))
     if not changed.rowcount:
@@ -178,13 +220,16 @@ def sell(con, user, order, buyer_id, name, price, received, date):
         con.execute("INSERT INTO khata(contact_id, kind, amount, entry_date, note, order_id, created_by) "
                     "VALUES(?,?,?,?,?,?,?)",
                     (buyer_id, "lene", price - received, date, f"Balance for {title(order)}", order["id"], user["id"]))
-    log(con, user, f"Sold: {title(order)} to {name} for {inr(price)}")
+    log(con, user, f"Sold: {title(order)} to {name} for {inr(price)}"
+        + (f" ({inr(price - received)} pending)" if price > received else ""), order["id"])
 
 
 @router.get("/orders/bulk-sell")
 def bulk_page(request: Request, user=Depends(current_user)):
     items = selected_stock(request.query_params.getlist("id"), user)
-    return page(request, "bulk_sell.html", items=items, contacts=buyer_list(user))
+    with db.connect() as con:
+        missing = [o for o in items if needs_bill(con, o)]
+    return page(request, "bulk_sell.html", items=items, contacts=buyer_list(user), missing=missing)
 
 
 @router.post("/orders/bulk-sell", dependencies=[Depends(check_csrf)])
@@ -235,19 +280,22 @@ async def duplicate(request: Request, order_id: int, user=Depends(current_user))
                 created_at=today() + "T00:00:00")
     with db.connect() as con:
         for _ in range(int(copies)):
-            con.execute(f"INSERT INTO orders({','.join(data)}) VALUES({','.join('?' * len(data))})",
-                        list(data.values()))
-        log(con, user, f"Duplicated {title(order)} x {copies}")
+            new_id = con.execute(f"INSERT INTO orders({','.join(data)}) VALUES({','.join('?' * len(data))})",
+                                 list(data.values())).lastrowid
+            log(con, user, f"Added as copy of order #{order_id}: {title(order)} for {inr(data['amount'])}", new_id)
     return go("/orders?view=ordered", f"{copies} copy(s) added to pending")
 
 
 @router.get("/orders/{order_id}")
 def detail(request: Request, order_id: int, user=Depends(current_user)):
     order = get_order(order_id, user)
-    return page(request, "order.html", o=order, contacts=buyer_list(user), cards=card_choices())
+    history = db.rows("SELECT a.*, u.name AS by_name FROM activity a JOIN users u ON u.id=a.user_id "
+                      "WHERE a.order_id=? ORDER BY a.id DESC", order_id)
+    return page(request, "order.html", o=order, contacts=buyer_list(user), cards=card_choices(),
+                bills=bills.of(order_id), history=history)
 
 
-def read_serial(form, name, category, required=True) -> str:
+def read_serial(form, name, category, required=True, skip=0) -> str:
     value = re.sub(r"[\s-]", "", clean(form, name, 60)).upper()
     label = {"mobile": "IMEI", "laptop": "Serial number"}.get(category, "IMEI / Serial number")
     if not value:
@@ -256,7 +304,8 @@ def read_serial(form, name, category, required=True) -> str:
         return ""
     if category == "mobile" and not re.fullmatch(r"\d{15}", value):
         raise FormError("IMEI must be exactly 15 digits")
-    if db.one("SELECT 1 FROM orders WHERE status='delivered' AND (serial=? OR serial2=?)", value, value):
+    if db.one("SELECT 1 FROM orders WHERE status='delivered' AND id!=? AND (serial=? OR serial2=?)",
+              skip, value, value):
         raise FormError(f"{label} {value} is already saved on another item")
     return value
 
@@ -272,10 +321,14 @@ async def delivered(request: Request, order_id: int, user=Depends(current_user))
     if serial2 == serial:
         serial2 = ""
     date = iso_date(form.get("delivered_date") or today(), "Delivered date")
+    files = await bills.read_uploads(form)
     with db.connect() as con:
         con.execute("UPDATE orders SET status='delivered', delivered_date=?, delivered_by=?, serial=?, serial2=? "
                     "WHERE id=? AND status='ordered'", (date, user["id"], serial, serial2, order_id))
-        log(con, user, f"Delivered: {title(order)} ({serial})")
+        log(con, user, f"Delivered: {title(order)} ({serial})", order_id)
+        if files:
+            bills.save(con, user, order_id, files)
+            log(con, user, f"Uploaded {len(files)} bill file(s) for {title(order)}", order_id)
     label = {"mobile": "IMEI", "laptop": "Serial no"}.get(order["category"], "IMEI / Serial")
     card = f"{order['card_ref']} •••• {order['card_last4']}" if order["card_last4"] else "No card"
     telegram.send_later(
@@ -292,7 +345,7 @@ def cancel(order_id: int, user=Depends(current_user)):
         raise FormError("Only a pending order can be cancelled")
     with db.connect() as con:
         con.execute("UPDATE orders SET status='cancelled', cancelled_date=? WHERE id=?", (today(), order_id))
-        log(con, user, f"Cancelled: {title(order)}")
+        log(con, user, f"Cancelled: {title(order)}", order_id)
     return go("/orders?view=cancelled", "Order moved to cancelled list")
 
 
@@ -305,7 +358,8 @@ def restore(order_id: int, user=Depends(current_user)):
     with db.connect() as con:
         con.execute("UPDATE orders SET status='ordered', delivered_date=NULL, delivered_by=NULL, serial=NULL, "
                     "serial2=NULL, cancelled_date=NULL WHERE id=?", (order_id,))
-        log(con, user, f"Moved back to pending: {title(order)}")
+        log(con, user, f"Moved back to pending: {title(order)}"
+            + (f" (IMEI / serial {order['serial']} removed)" if order["serial"] else ""), order_id)
     return go(f"/orders/{order_id}", "Moved back to pending")
 
 
@@ -320,8 +374,15 @@ async def sold(request: Request, order_id: int, user=Depends(current_user)):
     received = paise(form.get("received"), "Amount received") if clean(form, "received") else price
     if received > price:
         raise FormError("Amount received cannot be more than the selling rate")
+    files = await bills.read_uploads(form)
     with db.connect() as con:
-        sell(con, user, order, find_or_create_contact(con, name, mobile, kind, user), name, price, received, date)
+        buyer = find_or_create_contact(con, name, mobile, kind, user)
+        if needs_bill(con, order) and not files:
+            raise FormError("This is a GST item. Upload its bill to mark it sold.")
+        if files:
+            bills.save(con, user, order_id, files)
+            log(con, user, f"Uploaded {len(files)} bill file(s) for {title(order)}", order_id)
+        sell(con, user, order, buyer, name, price, received, date)
     return go(f"/orders/{order_id}", "Sale saved" + (f". {inr(price - received)} added to udhaar." if price > received else ""))
 
 
@@ -332,26 +393,75 @@ def unsell(order_id: int, user=Depends(current_user)):
         con.execute("UPDATE orders SET buyer_id=NULL, sold_price=NULL, sold_date=NULL, sold_by=NULL WHERE id=?",
                     (order_id,))
         con.execute("DELETE FROM khata WHERE order_id=?", (order_id,))
-        log(con, user, f"Sale removed: {title(order)}")
+        log(con, user, f"Sale removed: {title(order)} (was {inr(order['sold_price'])} to {order['buyer']})", order_id)
     return go(f"/orders/{order_id}", "Sale removed, item is back in stock")
 
 
 @router.post("/orders/{order_id}/toggle/{field}", dependencies=[Depends(check_csrf)])
 def toggle(order_id: int, field: str, user=Depends(boss_user)):
     order = get_order(order_id, user)
-    if field == "card" and order["card_status"] != "na":
-        db.run("UPDATE orders SET card_status=? WHERE id=?",
-               "pending" if order["card_status"] == "paid" else "paid", order_id)
-    elif field == "commission":
-        db.run("UPDATE orders SET commission_paid=? WHERE id=?", 0 if order["commission_paid"] else 1, order_id)
+    with db.connect() as con:
+        if field == "card" and order["card_status"] != "na":
+            value = "pending" if order["card_status"] == "paid" else "paid"
+            con.execute("UPDATE orders SET card_status=? WHERE id=?", (value, order_id))
+            log(con, user, f"Card payment of {title(order)} set to {value}", order_id)
+        elif field == "commission":
+            value = 0 if order["commission_paid"] else 1
+            con.execute("UPDATE orders SET commission_paid=? WHERE id=?", (value, order_id))
+            log(con, user, f"Commission of {title(order)} set to {'given' if value else 'not given'}", order_id)
     return go(f"/orders/{order_id}", "Updated")
 
 
 @router.post("/orders/{order_id}/delete", dependencies=[Depends(check_csrf)])
 def delete(order_id: int, user=Depends(boss_user)):
     order = get_order(order_id, user)
+    files = bills.of(order_id)
     with db.connect() as con:
         con.execute("DELETE FROM orders WHERE id=?", (order_id,))
         con.execute("DELETE FROM khata WHERE order_id=?", (order_id,))
-        log(con, user, f"Deleted order: {title(order)}")
+        con.execute("DELETE FROM bills WHERE order_id=?", (order_id,))
+        log(con, user, f"Deleted order #{order_id}: {title(order)}, {inr(order['amount'])}, "
+                       f"order ID {order['order_ref'] or '-'}, IMEI / serial {order['serial'] or '-'}", order_id)
+    for item in files:
+        bills.remove_file(item["stored"])
     return go("/orders", "Order deleted")
+
+
+@router.post("/orders/{order_id}/bill", dependencies=[Depends(check_csrf)])
+async def upload_bill(request: Request, order_id: int, user=Depends(current_user)):
+    order = get_order(order_id, user)
+    files = await bills.read_uploads(await request.form())
+    if not files:
+        raise FormError("Choose a bill photo or PDF")
+    with db.connect() as con:
+        bills.save(con, user, order_id, files)
+        log(con, user, f"Uploaded {len(files)} bill file(s) for {title(order)}", order_id)
+    return go(f"/orders/{order_id}", "Bill saved")
+
+
+def get_bill(bill_id: int, user: dict):
+    row = db.one("SELECT * FROM bills WHERE id=?", bill_id)
+    if not row:
+        raise Forbidden()
+    return row, get_order(row["order_id"], user)  # staff only reach their own orders
+
+
+@router.get("/bills/{bill_id}")
+def show_bill(bill_id: int, user=Depends(current_user)):
+    row, _ = get_bill(bill_id, user)
+    path = bills.folder() / row["stored"]
+    if not path.exists():
+        raise Forbidden()
+    kind = row["stored"].rsplit(".", 1)[1]
+    return FileResponse(path, media_type=bills.TYPES[kind], filename=f"bill-{row['order_id']}-{row['id']}.{kind}",
+                        content_disposition_type="inline")
+
+
+@router.post("/bills/{bill_id}/delete", dependencies=[Depends(check_csrf)])
+def delete_bill(bill_id: int, user=Depends(boss_user)):
+    row, order = get_bill(bill_id, user)
+    with db.connect() as con:
+        con.execute("DELETE FROM bills WHERE id=?", (bill_id,))
+        log(con, user, f"Deleted a bill file of {title(order)}", order["id"])
+    bills.remove_file(row["stored"])
+    return go(f"/orders/{order['id']}", "Bill deleted")

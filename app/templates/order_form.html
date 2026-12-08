@@ -75,6 +75,21 @@
     </div>
     <label class="check"><input type="checkbox" name="commission_paid" value="1" {{ 'checked' if o and o.commission_paid }}> Commission already given</label>
   </section>
+  {% if o and o.status == 'delivered' %}
+  <section class="box">
+    <h2>Delivery{{ ' and sale' if o.sold_date }}</h2>
+    <div class="fields">
+      <div class="wide-m">{{ ui.scan_input('IMEI / Serial *', 'serial', o.category == 'mobile', o.serial, required=true) }}</div>
+      <div class="wide-m" data-show="category=mobile">{{ ui.scan_input('IMEI 2', 'serial2', true, o.serial2) }}</div>
+      <label>Delivered on<input type="date" name="delivered_date" value="{{ o.delivered_date }}" required></label>
+      {% if o.sold_date %}
+      <label>Selling rate ₹<input name="sold_price" inputmode="decimal" value="{{ o.sold_price|rupees }}" required></label>
+      <label>Sold date<input type="date" name="sold_date" value="{{ o.sold_date }}" required></label>
+      {% endif %}
+    </div>
+    {% if o.sold_date %}<small>To change the buyer, use "Undo sale" and sell again.</small>{% endif %}
+  </section>
+  {% endif %}
   <div class="save-bar"><button class="primary">Save order</button></div>
 </form>
 <datalist id="models">{% for v in models %}<option value="{{ v }}">{% endfor %}</datalist>

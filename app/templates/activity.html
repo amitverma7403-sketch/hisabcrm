@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block heading %}Activity log{% endblock %}
+{% block body %}
+<form method="get" action="/activity" class="search wrap" data-nosave>
+  <select name="who" aria-label="Member" onchange="this.form.requestSubmit()"><option value="">Everyone</option>
+    {% for m in members %}<option value="{{ m.id }}" {{ 'selected' if who == m.id|string }}>{{ m.name }}</option>{% endfor %}</select>
+  <input type="date" name="day" value="{{ day }}" aria-label="Day" onchange="this.form.requestSubmit()">
+  <input name="q" value="{{ q }}" placeholder="Search: IMEI, model, order ID…" aria-label="Search">
+  <button>Search</button>
+</form>
+<div class="rows">
+{% for e in entries %}
+<{{ 'a href="/orders/%d"'|format(e.order_id)|safe if e.order_id and not e.text.startswith('Deleted order') else 'div' }} class="row">
+  <span class="avatar">{{ e.by_name[:1] }}</span>
+  <div class="grow">{{ e.text }}<small>{{ e.by_name }} · {{ e.at[:10]|day }} {{ e.at[11:16] }}</small></div>
+</{{ 'a' if e.order_id and not e.text.startswith('Deleted order') else 'div' }}>
+{% else %}{{ ui.empty('Nothing found.', 'clock') }}{% endfor %}
+</div>
+<div class="pager">{% if newer %}<a class="btn" href="{{ newer }}">← Newer</a>{% endif %}{% if older %}<a class="btn" href="{{ older }}">Older →</a>{% endif %}</div>
+{% endblock %}
