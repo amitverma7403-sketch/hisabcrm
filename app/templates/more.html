@@ -5,6 +5,7 @@
 <div class="menu">
   <div class="rows">
     {% set items = [('/expenses', 'Expenses', 'wallet')] %}
+    {% if user.admin %}{% set items = items + [('/admin', 'Admin', 'shield')] %}{% endif %}
     {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/bills', 'Bills', 'file'), ('/activity', 'Activity log', 'clock'), ('/export.xlsx', 'Download Excel', 'download')] %}{% endif %}
     {% for href, label, ico in items %}<a class="row" href="{{ href }}"><span class="type">{{ ui.icon(ico) }}</span><b class="grow">{{ label }}</b>›</a>{% endfor %}
   </div>
@@ -12,8 +13,13 @@
 {% if user.boss %}
 <section class="box">
   <div class="box-head"><h2>Telegram bot</h2><span class="chip {{ 'ok' if telegram_ok else 'bad' }}">{{ 'Connected' if telegram_ok else 'Not connected' }}</span></div>
+  {% if tg.own_bot %}
+  <form method="post" action="/telegram/token" data-nosave class="search">{{ ui.csrf(user) }}
+    <input name="token" placeholder="{{ 'Change bot token' if tg.token else 'Bot token from @BotFather' }}" autocomplete="off"><button>Save</button></form>
+  {% endif %}
   {% if not tg.token %}
-  <p>Add <code>TELEGRAM_BOT_TOKEN</code> to <code>.env</code> and restart. You do not need a chat id.</p>
+  {% if tg.own_bot %}<p>Make a bot with @BotFather, paste its token above. You do not need a chat id.</p>{% else %}
+  <p>Add <code>TELEGRAM_BOT_TOKEN</code> to <code>.env</code> and restart. You do not need a chat id.</p>{% endif %}
   {% elif telegram_ok %}
   <p>Chat the bot to work from Telegram: <code>/due</code> <code>/today</code> <code>/pending</code> <code>/stock</code> <code>/udhaar</code> <code>/expense Chai 40</code>. Card reminders have a <b>Mark bill paid</b> button.</p>
   <div class="actions">

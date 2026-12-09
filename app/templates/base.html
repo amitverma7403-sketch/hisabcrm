@@ -29,6 +29,7 @@
     <h6>Money</h6>
     {{ link('/khata', 'Udhaar', 'udhaar', p.startswith('/khata')) }}
     {{ link('/expenses', 'Expenses', 'wallet', p == '/expenses') }}
+    {% if user.admin %}{{ link('/admin', 'Admin', 'shield', p.startswith('/admin')) }}{% endif %}
     {% if user.boss %}{{ link('/cards', 'Credit cards', 'card', p.startswith('/cards')) }}
     <h6>Admin</h6>
     {{ link('/team/report', 'Team report', 'report', p == '/team/report') }}
@@ -46,6 +47,7 @@
   </div>
 </aside>
 <div class="shell">
+  {% if user.viewing %}<form class="viewbar" method="post" action="/admin/exit" data-nosave>{{ ui.csrf(user) }}<span>Admin view: you are inside another team</span><button>Exit</button></form>{% endif %}
   <header class="top">
     <a class="logo" href="/"><img src="/static/icon.svg" alt="Home"><span>Hisab</span></a>
     <h1>{% block heading %}{% endblock %}</h1>
@@ -63,7 +65,7 @@
   <a href="/orders" class="{{ 'on' if p.startswith('/orders') and p != '/orders/new' }}">{{ ui.icon('orders') }}Orders</a>
   <a href="/orders/new" class="plus {{ 'on' if p == '/orders/new' }}"><span>{{ ui.icon('plus') }}</span>Add</a>
   <a href="/khata" class="{{ 'on' if p.startswith('/khata') }}">{{ ui.icon('udhaar') }}Udhaar</a>
-  <a href="/more" class="{{ 'on' if p in ['/more', '/expenses'] or p.startswith('/cards') or p.startswith('/team') or p == '/activity' or p == '/bills' }}">{{ ui.icon('more') }}More</a>
+  <a href="/more" class="{{ 'on' if p in ['/more', '/expenses'] or p.startswith('/cards') or p.startswith('/team') or p.startswith('/admin') or p == '/activity' or p == '/bills' }}">{{ ui.icon('more') }}More</a>
 </nav>
 {% else %}
 {% block guest %}{% endblock %}

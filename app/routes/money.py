@@ -1,5 +1,6 @@
 """Home dashboard, expenses, team report, Excel export, backup."""
 import io
+import re
 from datetime import timedelta
 from urllib.parse import urlencode
 
@@ -8,7 +9,7 @@ from fastapi.responses import FileResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from .. import bot, db, jobs, sheets, telegram
+from .. import bot, config, db, jobs, sheets, telegram
 from ..export import HEADER, order_rows
 from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
@@ -222,7 +223,7 @@ def telegram_test(user=Depends(boss_user)):
 @router.post("/telegram/connect", dependencies=[Depends(check_csrf)])
 def telegram_connect(user=Depends(boss_user)):
     if not telegram.token():
-        raise FormError("Add TELEGRAM_BOT_TOKEN in .env and restart first")
+        raise FormError("Add the Telegram bot token first")
     bot.new_code()
     return go("/more", "Now tap the Open Telegram button below and press Start")
 
@@ -232,3 +233,18 @@ def telegram_disconnect(user=Depends(boss_user)):
     db.run("DELETE FROM meta WHERE key IN ('telegram_chat', 'telegram_code')")
     note(user, "Disconnected Telegram chat")
     return go("/more", "Telegram chat disconnected")
+
+
+@router.post("/telegram/token", dependencies=[Depends(check_csrf)])
+async def telegram_token(request: Request, user=Depends(boss_user)):
+    """Teams other than the owner's shop use their own bot: the token is saved here."""
+    if config.team() == "main":
+        raise FormError("The main shop bot token is set in .env")
+    form = await request.form()
+    token = str(form.get("token") or "").strip()
+    if not re.fullmatch(r"\d{6,}:[A-Za-z0-9_-]{20,}", token):
+        raise FormError("That does not look like a bot token (from @BotFather)")
+    db.run("DELETE FROM meta WHERE key IN ('telegram_chat', 'telegram_code')")
+    db.run("INSERT OR REPLACE INTO meta VALUES('telegram_token', ?)", token)
+    note(user, "Saved the Telegram bot token")
+    return go("/more", "Bot token saved. Now press Connect Telegram")

@@ -48,7 +48,7 @@ def key_path() -> Path:
 
 
 def enabled() -> bool:
-    return bool(sheet_id()) and key_path().exists()
+    return config.team() == "main" and bool(sheet_id()) and key_path().exists()
 
 
 def link() -> str:

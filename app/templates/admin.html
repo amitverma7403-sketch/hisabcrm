@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block heading %}Admin{% endblock %}
+{% block body %}
+<div class="cols form-left">
+  <form method="post" action="/admin/teams" class="box" data-nosave>
+    {{ ui.csrf(user) }}
+    <h2>Add a team</h2>
+    <p>A new team gets its own boss login and completely separate data. They cannot see yours.</p>
+    <label>Team name *<input name="name" placeholder="Rahul Mobiles" required></label>
+    <label>Team code *<input name="slug" placeholder="rahul" pattern="[a-z0-9]{2,20}" autocapitalize="none" required></label>
+    <label>Boss name *<input name="boss_name" required></label>
+    <label>Boss username *<input name="username" autocapitalize="none" required></label>
+    <label>Boss password *<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+    <button class="primary block">Create team</button>
+  </form>
+  <div>
+    <div class="box"><div class="box-head"><div><b>My shop</b><small>{{ mine.orders }} orders · {{ mine.users }} users</small></div><span class="chip ok">You</span></div></div>
+    {% for t in teams %}
+    <div class="box {{ 'off' if not t.active }}">
+      <div class="box-head"><div><b>{{ t.name }}</b><small>code {{ t.slug }} · boss @{{ t.boss.username if t.boss else '-' }} · {{ t.orders }} orders · {{ t.users }} users</small></div>
+        <span class="chip {{ '' if t.active else 'bad' }}">{{ 'Active' if t.active else 'Stopped' }}</span></div>
+      <div class="actions">
+        <form method="post" action="/admin/teams/{{ t.slug }}/view" data-nosave>{{ ui.csrf(user) }}<button class="primary">Open their data</button></form>
+        <form method="post" action="/admin/teams/{{ t.slug }}/toggle" data-confirm="{{ 'Stop' if t.active else 'Restore' }} {{ t.name }}?">{{ ui.csrf(user) }}<button class="{{ 'danger' if t.active }}">{{ 'Stop team' if t.active else 'Restore team' }}</button></form>
+      </div>
+      <form method="post" action="/admin/teams/{{ t.slug }}/reset" class="search" data-nosave style="margin-top:8px">
+        {{ ui.csrf(user) }}<input type="password" name="password" placeholder="New boss password" minlength="8" required autocomplete="new-password"><button>Reset</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

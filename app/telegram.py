@@ -10,13 +10,16 @@ log = logging.getLogger("hisab.telegram")
 
 
 def token() -> str:
+    if config.team() != "main":  # each other team uses its own bot, saved from its Settings page
+        saved = db.one("SELECT value FROM meta WHERE key='telegram_token'")
+        return saved["value"] if saved else ""
     return config.env("TELEGRAM_BOT_TOKEN")
 
 
 def chat_id() -> str:
     """The chat joined with the Connect button, otherwise TELEGRAM_CHAT_ID from .env (optional)."""
     saved = db.one("SELECT value FROM meta WHERE key='telegram_chat'")
-    return saved["value"] if saved else config.env("TELEGRAM_CHAT_ID")
+    return saved["value"] if saved else (config.env("TELEGRAM_CHAT_ID") if config.team() == "main" else "")
 
 
 def configured() -> bool:

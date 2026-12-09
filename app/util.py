@@ -126,6 +126,8 @@ def bill_date_for(bill_day, due: date):
 
 
 def log(con, user, text, order_id=None):
+    if isinstance(user, dict) and user.get("viewing"):
+        text += " (by admin)"
     con.execute("INSERT INTO activity(user_id, at, text, order_id) VALUES(?,?,?,?)",
                 (user["id"], now().isoformat(timespec="seconds"), text[:2000], order_id))
 

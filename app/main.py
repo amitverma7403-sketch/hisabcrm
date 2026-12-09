@@ -8,8 +8,8 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import bot, config, db, jobs, security, sheets
-from .routes import account, cards, khata, money, orders
+from . import bot, config, db, jobs, security, sheets, teams
+from .routes import account, admin, cards, khata, money, orders
 from .util import FormError
 from .web import go
 
@@ -20,6 +20,7 @@ def create_app(run_jobs: bool = True) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         db.init()
+        teams.init_all()
         stop = threading.Event()
         if run_jobs:
             jobs.start(stop)
@@ -30,12 +31,19 @@ def create_app(run_jobs: bool = True) -> FastAPI:
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=config.ROOT / "app" / "static"), name="static")
-    for module in (account, orders, cards, khata, money):
+    for module in (account, orders, cards, khata, money, admin):
         app.include_router(module.router)
 
     @app.get("/favicon.ico")
     def favicon():
         return FileResponse(config.ROOT / "app" / "static" / "icon.svg")
+
+    @app.middleware("http")
+    async def pick_team(request: Request, call_next):
+        slug, viewing = teams.pick(request.cookies)  # each team works on its own database
+        request.state.viewing = viewing
+        with config.using(slug):
+            return await call_next(request)
 
     @app.middleware("http")
     async def headers(request: Request, call_next):

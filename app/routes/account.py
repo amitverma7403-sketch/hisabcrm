@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Request
 
-from .. import bot, db, security, sheets, telegram
+from .. import bot, config, db, security, sheets, teams, telegram
 from ..security import boss_user, check_csrf, current_user
 from ..util import FormError, clean, log, need, note
 from ..web import go, page
@@ -20,26 +20,42 @@ async def login(request: Request):
     key = (request.client.host if request.client else "", username.lower())
     if security.too_many_attempts(key):
         return go("/login", err="Too many wrong tries. Wait 15 minutes.")
-    row = db.one("SELECT * FROM users WHERE username=? AND active=1", username)
-    if not row or not security.check_password(str(form.get("password") or ""), row["password"]):
-        security.failed_attempt(key)
+    found = []
+    for slug in teams.login_slugs():
+        with config.using(slug):
+            row = db.one("SELECT * FROM users WHERE username=? AND active=1", username)
         if row:
-            note(row, "Wrong password tried on this login")
+            found.append((slug, row))
+    chosen = next(((slug, row) for slug, row in found if security.check_password(str(form.get("password") or ""), row["password"])), None)
+    if not chosen:
+        security.failed_attempt(key)
+        if found:
+            with config.using(found[0][0]):
+                note(found[0][1], "Wrong password tried on this login")
         return go("/login", err="Wrong username or password")
+    slug, row = chosen
     security.clear_attempts(key)
-    note(row, "Logged in")
+    with config.using(slug):
+        note(row, "Logged in")
+        token = security.create_session(row["id"])
     response = go("/")
-    response.set_cookie(security.COOKIE, security.create_session(row["id"]), httponly=True, samesite="lax",
-                        secure=request.url.scheme == "https", max_age=security.SESSION_DAYS * 86400)
+    secure = request.url.scheme == "https"
+    response.set_cookie(security.COOKIE, token, httponly=True, samesite="lax", secure=secure, max_age=security.SESSION_DAYS * 86400)
+    response.set_cookie(teams.TEAM_COOKIE, slug, httponly=True, samesite="lax", secure=secure, max_age=security.SESSION_DAYS * 86400)
+    response.delete_cookie(teams.VIEW_COOKIE)
     return response
 
 
 @router.post("/logout", dependencies=[Depends(check_csrf)])
 def logout(request: Request, user=Depends(current_user)):
     note(user, "Logged out")
-    security.end_session(request.cookies.get(security.COOKIE))
+    token = request.cookies.get(security.COOKIE)
+    security.end_session(token)
+    with config.using("main"):
+        security.end_session(token)  # the owner's own login lives in the main shop
     response = go("/login")
-    response.delete_cookie(security.COOKIE)
+    for name in (security.COOKIE, teams.TEAM_COOKIE, teams.VIEW_COOKIE):
+        response.delete_cookie(name)
     return response
 
 
@@ -49,7 +65,7 @@ def telegram_state(user) -> dict:
     code = bot.live_code() if telegram.token() and not telegram.configured() else ""
     name = telegram.bot_username() if code else ""
     return {"token": bool(telegram.token()), "connected": telegram.configured(),
-            "link": f"https://t.me/{name}?start={code}" if code and name else "", "waiting": bool(code)}
+            "link": f"https://t.me/{name}?start={code}" if code and name else "", "waiting": bool(code), "own_bot": config.team() != "main"}
 
 
 @router.get("/more")
@@ -87,7 +103,7 @@ async def add_member(request: Request, user=Depends(boss_user)):
     username = need(form, "username", "Username")
     name = need(form, "name", "Name")
     hashed = security.hash_password(good_password(form))
-    if db.one("SELECT 1 FROM users WHERE username=?", username):
+    if teams.username_taken(username):
         raise FormError("This username already exists")
     with db.connect() as con:
         con.execute("INSERT INTO users(username, name, password) VALUES(?,?,?)", (username, name, hashed))

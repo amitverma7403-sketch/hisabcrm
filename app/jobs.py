@@ -105,11 +105,14 @@ def run_daily(now: datetime):
 
 def tick(now: datetime = None):
     now = now or util.now()
-    for job in (send_card_reminders, run_daily):
-        try:
-            job(now)
-        except Exception:
-            log.exception("job %s failed", job.__name__)
+    from . import teams
+    for slug in ["main"] + [t["slug"] for t in teams.all_teams() if t["active"]]:
+        with config.using(slug):
+            for job in (send_card_reminders, run_daily):
+                try:
+                    job(now)
+                except Exception:
+                    log.exception("job %s failed (%s)", job.__name__, slug)
 
 
 def start(stop: threading.Event):

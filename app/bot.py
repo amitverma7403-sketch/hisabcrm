@@ -9,7 +9,7 @@ import secrets
 import threading
 from datetime import timedelta
 
-from . import billing, db, jobs, telegram
+from . import config, billing, db, jobs, telegram
 from .util import FormError, inr, next_due, nice_date, now, paise, today
 
 log = logging.getLogger("hisab.bot")
@@ -198,23 +198,44 @@ def handle(update: dict):
     telegram.send(reply, buttons=buttons, to=chat)
 
 
-def poll(stop: threading.Event):
-    offset = 0
-    while not stop.is_set():
-        if not telegram.token():
-            stop.wait(30)
-            continue
-        updates = telegram.call("getUpdates", {"offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"]}, 40)
-        if updates is None:
-            stop.wait(10)
-            continue
-        for update in updates:
-            offset = update["update_id"] + 1
-            try:
-                handle(update)
-            except Exception:
-                log.exception("bot update failed")
+def poll(stop: threading.Event, slug: str = "main"):
+    with config.using(slug):
+        offset = 0
+        while not stop.is_set():
+            if not telegram.token():
+                if slug != "main":
+                    return  # the supervisor starts it again when a token is saved
+                stop.wait(30)
+                continue
+            updates = telegram.call("getUpdates", {"offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"]}, 40)
+            if updates is None:
+                stop.wait(10)
+                continue
+            for update in updates:
+                offset = update["update_id"] + 1
+                try:
+                    handle(update)
+                except Exception:
+                    log.exception("bot update failed")
 
 
 def start(stop: threading.Event):
+    """One bot listener for the main shop, and one for every team that saved its own bot token."""
+    from . import teams
+    running = {}
+
+    def supervise():
+        while not stop.is_set():
+            for team in teams.all_teams():
+                slug = team["slug"]
+                if running.get(slug) and running[slug].is_alive():
+                    continue
+                with config.using(slug):
+                    has_token = bool(telegram.token())
+                if has_token and team["active"]:
+                    running[slug] = threading.Thread(target=poll, args=(stop, slug), daemon=True, name=f"hisab-bot-{slug}")
+                    running[slug].start()
+            stop.wait(30)
+
     threading.Thread(target=poll, args=(stop,), daemon=True, name="hisab-bot").start()
+    threading.Thread(target=supervise, daemon=True, name="hisab-bot-teams").start()

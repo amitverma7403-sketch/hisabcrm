@@ -73,15 +73,40 @@ class Forbidden(Exception):
     pass
 
 
-def current_user(request: Request) -> dict:
-    token = request.cookies.get(COOKIE)
-    row = token and db.one(
-        "SELECT u.id, u.name, u.username, u.role, s.csrf FROM sessions s JOIN users u ON u.id=s.user_id "
-        "WHERE s.token_hash=? AND s.expires > ? AND u.active=1", _hash(token), now().isoformat())
+VIEW_NOTE = " (by admin)"
+
+
+def _find(token: str):
+    row = db.one("SELECT u.id, u.name, u.username, u.role, s.csrf FROM sessions s JOIN users u ON u.id=s.user_id "
+                 "WHERE s.token_hash=? AND s.expires > ? AND u.active=1", _hash(token), now().isoformat())
     if not row:
-        raise NotLoggedIn()
+        return None
     user = dict(row)
     user["boss"] = user["role"] == "boss"
+    # the owner = the first boss of the main shop; only this login gets the Admin button
+    first = db.one("SELECT MIN(id) v FROM users WHERE role='boss'")["v"]
+    user["admin"] = config.team() == "main" and user["boss"] and user["id"] == first
+    return user
+
+
+def current_user(request: Request) -> dict:
+    token = request.cookies.get(COOKIE)
+    if not token:
+        raise NotLoggedIn()
+    if getattr(request.state, "viewing", False):
+        # the owner is looking inside another team: log in is checked in the main shop, work happens in the team
+        with config.using("main"):
+            owner = _find(token)
+        if not owner or not owner["admin"]:
+            raise NotLoggedIn()
+        boss = db.one("SELECT id, name, username, role FROM users WHERE role='boss' AND active=1 ORDER BY id")
+        if not boss:
+            raise Forbidden()
+        user = {**dict(boss), "boss": True, "admin": False, "csrf": owner["csrf"], "viewing": config.team()}
+    else:
+        user = _find(token)
+        if not user:
+            raise NotLoggedIn()
     request.state.user = user
     return user
 

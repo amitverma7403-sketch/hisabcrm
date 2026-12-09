@@ -517,3 +517,55 @@ def test_card_limit_shown(site):
     assert "Credit limit: ₹1,00,000 → ₹2,00,000" in boss.get("/activity").text
     assert "err=" in boss.submit(f"/cards/{card['id']}/edit", ref_name="x", number="4111 1111 1111 1234",
                                  credit_limit="abc").headers["location"]
+
+
+def test_admin_panel_teams_are_separate(site):
+    login, sent = site
+    boss, ravi = login("boss"), login("ravi")
+    assert 'href="/admin"' in boss.get("/more").text
+    assert 'href="/admin"' not in ravi.get("/more").text          # only the owner sees the button
+    assert ravi.get("/admin", follow_redirects=False).status_code == 403
+    add_order(boss, model="Owner phone")
+
+    made = boss.submit("/admin/teams", name="Rahul Mobiles", slug="rahul", boss_name="Rahul",
+                       username="rahul", password="friendpass1")
+    assert "err=" not in made.headers["location"], made.headers["location"]
+    assert "Rahul Mobiles" in boss.get("/admin").text
+    dup = boss.submit("/admin/teams", name="X", slug="rahul2", boss_name="R", username="boss", password="friendpass1")
+    assert "err=" in dup.headers["location"]                       # username already used
+
+    friend = login_as("rahul", "friendpass1", login)
+    assert "Owner phone" not in friend.get("/orders?view=ordered").text   # completely separate data
+    assert friend.get("/admin", follow_redirects=False).status_code == 403
+    add_order(friend, model="Friend phone")
+    assert "Friend phone" not in boss.get("/orders?view=ordered").text
+
+    # the owner opens the friend's data to help, sees it, and exits
+    opened = boss.submit("/admin/teams/rahul/view")
+    assert opened.status_code == 303
+    inside = boss.get("/orders?view=ordered").text
+    assert "Friend phone" in inside and "Owner phone" not in inside and "Admin view" in inside
+    assert boss.get("/admin", follow_redirects=False).status_code == 403
+    boss.submit("/admin/exit")
+    assert "Owner phone" in boss.get("/orders?view=ordered").text
+    activity = boss.get("/activity").text
+    assert "Opened team Rahul Mobiles" in activity
+
+    # stop the team: friend cannot log in; owner can still reset the password
+    boss.submit("/admin/teams/rahul/toggle")
+    assert TestClient(boss.app).post("/login", data={"username": "rahul", "password": "friendpass1"}).url.path == "/login"
+    boss.submit("/admin/teams/rahul/toggle")
+    boss.submit("/admin/teams/rahul/reset", password="newfriendpass")
+    login_as("rahul", "newfriendpass", login)
+
+
+def login_as(username, password, login):
+    from fastapi.testclient import TestClient as TC
+    import re as _re
+    client = TC(login("boss").app)
+    response = client.post("/login", data={"username": username, "password": password})
+    assert response.url.path == "/", response.url
+    client.csrf = _re.search(r'name="csrf" value="([^"]+)"', client.get("/more").text).group(1)
+    client.submit = lambda url, **data: client.post(url, data={"csrf": client.csrf, **data},
+                                                  headers={"referer": "http://testserver/more"}, follow_redirects=False)
+    return client
