@@ -235,6 +235,12 @@ dialog h2{margin-bottom:6px}
 .scanner p{margin:12px 0;font-size:14px}
 .scanner .dialog-buttons{flex-wrap:wrap}.scanner .dialog-buttons>*{flex:1;margin:0;white-space:nowrap}
 
+/* card limit */
+.limit{margin:10px 0}.limit .box-head{margin-bottom:6px}
+.meter{height:8px;border-radius:99px;background:var(--bg2);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--acc);border-radius:99px}
+.meter i.warn{background:var(--warn)}.meter i.bad{background:var(--bad)}
+
 /* one-line forms, udhaar rows */
 .inline-form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px;margin-bottom:14px}
 .inline-form label{margin:0;flex:1;min-width:130px}.inline-form label.grow2{flex:2;min-width:180px}

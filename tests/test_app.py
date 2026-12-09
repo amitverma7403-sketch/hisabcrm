@@ -16,7 +16,7 @@ IMEI = "356938035643809"
 def site(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     sent = []
-    monkeypatch.setattr(telegram, "send", lambda text: sent.append(text) or True)
+    monkeypatch.setattr(telegram, "send", lambda text, buttons=None, to=None: sent.append(text) or True)
     monkeypatch.setattr(telegram, "send_later", lambda text: sent.append(text))
     security._fails.clear()
     app = create_app(run_jobs=False)
@@ -450,3 +450,70 @@ def test_live_google_sheet(site, monkeypatch, tmp_path):
         raise RuntimeError("Google said: no access")
     monkeypatch.setattr(sheets, "_api", broken)
     assert "no access" in boss.submit("/sheet/sync").headers["location"].replace("+", " ")
+
+
+def test_telegram_connect_without_chat_id_and_commands(site, monkeypatch):
+    from app import bot
+    login, sent = site
+    boss = login("boss")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    calls = []
+    monkeypatch.setattr(telegram, "call", lambda method, payload, timeout=30: calls.append((method, payload)) or {})
+    msg = lambda chat, text: {"update_id": 1, "message": {"chat": {"id": chat}, "text": text}}
+
+    assert not telegram.configured()
+    bot.handle(msg(555, "/due"))                       # strangers get nothing
+    assert "private" in sent[-1]
+    bot.handle(msg(555, "/start wrongcode"))
+    assert not telegram.configured() and "expired" in sent[-1]
+
+    boss.submit("/telegram/connect")
+    code = bot.live_code()
+    assert code
+    bot.handle(msg(777, f"/start {code}"))              # tapping the link sends /start CODE
+    assert telegram.chat_id() == "777" and telegram.configured() and not bot.live_code()
+    bot.handle(msg(777, f"/start {code}"))
+    assert "expired" in sent[-1]
+    bot.handle(msg(999, "/expense Hack 5"))
+    assert not db.one("SELECT * FROM expenses")
+
+    card = add_card(boss, credit_limit="2,00,000")
+    order = add_order(boss, card_id=str(card["id"]), amount="50,000")
+    bot.handle(msg(777, "/expense Chai 40"))
+    assert db.one("SELECT name, amount FROM expenses")["amount"] == 4000
+    assert "[Telegram]" in boss.get("/activity").text
+    bot.handle(msg(777, "/udhaar"))
+    bot.handle(msg(777, "/pending")); assert "iQOO 13" in sent[-1]
+    bot.handle(msg(777, "/due"))
+    assert "Limit ₹2,00,000" in sent[-1] and "available ₹1,50,000" in sent[-1]
+
+    # the reminder carries a button, pressing it marks the bill paid and stops further reminders
+    shown = []
+    monkeypatch.setattr(telegram, "send", lambda text, buttons=None, to=None: shown.append((text, buttons)) or True)
+    jobs.send_card_reminders(datetime(*map(int, util.next_due(card["id"], 20, util.now().date()).isoformat().split("-")), 9))
+    button = shown[-1][1][0][0]
+    assert button[1].startswith(f"paid:{card['id']}:")
+    update = {"callback_query": {"id": "q1", "data": button[1], "message": {"chat": {"id": 777}, "message_id": 5}}}
+    bot.handle({"update_id": 2, **update})
+    assert db.one("SELECT 1 FROM card_paid")
+    assert any(m == "editMessageReplyMarkup" for m, _ in calls)
+    bot.handle({"update_id": 3, **{"callback_query": {**update["callback_query"], "message": {"chat": {"id": 1}, "message_id": 5}}}})
+    assert calls[-1][1].get("text") == "Not allowed"
+    assert "bill was already" in (bot.pay_bill(str(card["id"]), button[1].split(":", 2)[2]))
+    assert "Connected" in boss.get("/more").text
+
+
+def test_card_limit_shown(site):
+    login, _ = site
+    boss = login("boss")
+    card = add_card(boss, credit_limit="1,00,000")
+    add_order(boss, card_id=str(card["id"]), amount="25,000")
+    page = boss.get("/cards").text
+    assert "₹1,00,000" in page and "Available" in page and "₹75,000" in page and "25%" in page
+    assert "100000" in boss.get(f"/cards/{card['id']}/edit").text
+    boss.submit(f"/cards/{card['id']}/edit", ref_name="Papa HDFC", number="4111 1111 1111 1234", credit_limit="2,00,000",
+                bill_day="1", due_day="20")
+    assert "Credit limit: ₹1,00,000 → ₹2,00,000" in boss.get("/activity").text
+    assert "err=" in boss.submit(f"/cards/{card['id']}/edit", ref_name="x", number="4111 1111 1111 1234",
+                                 credit_limit="abc").headers["location"]

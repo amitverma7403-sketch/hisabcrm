@@ -142,7 +142,7 @@ def changes(old, new: dict, labels: dict) -> str:
     for field, label in labels.items():
         if field not in new:
             continue
-        show = inr if field in ("amount", "commission", "sold_price") else str
+        show = inr if field in ("amount", "commission", "sold_price", "credit_limit") else str
         before, after = old[field], new[field]
         if (before or "") != (after or ""):
             text = lambda v: show(v) if v not in (None, "") else "empty"

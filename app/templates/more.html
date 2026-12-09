@@ -11,8 +11,28 @@
 </div>
 {% if user.boss %}
 <section class="box">
-  <div class="box-head"><h2>Telegram</h2><span class="chip {{ 'ok' if telegram_ok else 'bad' }}">{{ 'Set up' if telegram_ok else 'Not set up' }}</span></div>
-  <form method="post" action="/telegram/test">{{ ui.csrf(user) }}<button>Send test message</button></form>
+  <div class="box-head"><h2>Telegram bot</h2><span class="chip {{ 'ok' if telegram_ok else 'bad' }}">{{ 'Connected' if telegram_ok else 'Not connected' }}</span></div>
+  {% if not tg.token %}
+  <p>Add <code>TELEGRAM_BOT_TOKEN</code> to <code>.env</code> and restart. You do not need a chat id.</p>
+  {% elif telegram_ok %}
+  <p>Chat the bot to work from Telegram: <code>/due</code> <code>/today</code> <code>/pending</code> <code>/stock</code> <code>/udhaar</code> <code>/expense Chai 40</code>. Card reminders have a <b>Mark bill paid</b> button.</p>
+  <div class="actions">
+    <form method="post" action="/telegram/test">{{ ui.csrf(user) }}<button>Send test message</button></form>
+    <form method="post" action="/telegram/disconnect" data-confirm="Disconnect this Telegram chat?">{{ ui.csrf(user) }}<button class="danger">Disconnect</button></form>
+  </div>
+  {% else %}
+  {% if tg.link %}
+  <p>Tap the button, then press <b>Start</b> in Telegram. The link works for 15 minutes.</p>
+  <div class="actions"><a class="btn primary" href="{{ tg.link }}" target="_blank" rel="noopener">Open Telegram</a>
+    <form method="post" action="/telegram/connect">{{ ui.csrf(user) }}<button>New link</button></form></div>
+  {% elif tg.waiting %}
+  <p>Could not reach Telegram to make the link. Check the bot token and the server internet, then press the button again.</p>
+  <form method="post" action="/telegram/connect">{{ ui.csrf(user) }}<button>Try again</button></form>
+  {% else %}
+  <p>Connect this bot to your own Telegram chat with one tap. No chat id needed.</p>
+  <form method="post" action="/telegram/connect">{{ ui.csrf(user) }}<button class="primary">Connect Telegram</button></form>
+  {% endif %}
+  {% endif %}
 </section>
 <section class="box">
   <div class="box-head"><h2>Google Sheet (live)</h2>

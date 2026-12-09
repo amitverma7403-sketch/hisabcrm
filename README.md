@@ -132,3 +132,9 @@ Open http://127.0.0.1:8791
 5. Add `GOOGLE_SHEET_ID=` (the sheet link or the long id in it) to `.env` and restart.
 
 The CRM then keeps a tab called **Orders** up to date. Settings shows the last sync and has **Sync now**. **Download Excel** works with or without it.
+
+## Telegram bot
+
+Only `TELEGRAM_BOT_TOKEN` is needed in `.env`. Open **Settings → Connect Telegram**, tap **Open Telegram**, press **Start**. No chat id.
+Then from the chat: `/due` (cards, limit, pending, Mark paid buttons), `/today`, `/pending`, `/stock`, `/udhaar`, `/expense Chai 40`. Card reminders carry a **Mark bill paid** button.
+The CRM listens to the bot, so do not run another program that reads messages from the same bot token (sending only is fine).

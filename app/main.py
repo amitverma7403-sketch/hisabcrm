@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import config, db, jobs, security, sheets
+from . import bot, config, db, jobs, security, sheets
 from .routes import account, cards, khata, money, orders
 from .util import FormError
 from .web import go
@@ -23,6 +23,7 @@ def create_app(run_jobs: bool = True) -> FastAPI:
         stop = threading.Event()
         if run_jobs:
             jobs.start(stop)
+            bot.start(stop)
             sheets.touch()
         yield
         stop.set()

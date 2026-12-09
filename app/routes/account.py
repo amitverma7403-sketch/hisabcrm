@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Request
 
-from .. import db, security, sheets, telegram
+from .. import bot, db, security, sheets, telegram
 from ..security import boss_user, check_csrf, current_user
 from ..util import FormError, clean, log, need, note
 from ..web import go, page
@@ -43,9 +43,18 @@ def logout(request: Request, user=Depends(current_user)):
     return response
 
 
+def telegram_state(user) -> dict:
+    if not user["boss"]:
+        return {}
+    code = bot.live_code() if telegram.token() and not telegram.configured() else ""
+    name = telegram.bot_username() if code else ""
+    return {"token": bool(telegram.token()), "connected": telegram.configured(),
+            "link": f"https://t.me/{name}?start={code}" if code and name else "", "waiting": bool(code)}
+
+
 @router.get("/more")
 def more(request: Request, user=Depends(current_user)):
-    return page(request, "more.html", telegram_ok=telegram.configured(),
+    return page(request, "more.html", telegram_ok=telegram.configured(), tg=telegram_state(user),
                 sheet=sheets.status() if user["boss"] else None)
 
 

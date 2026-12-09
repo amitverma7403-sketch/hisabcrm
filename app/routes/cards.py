@@ -2,9 +2,9 @@ import re
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import db
+from .. import billing, db
 from ..security import boss_user, check_csrf, decrypt, encrypt
-from ..util import (FormError, active_due, bill_date_for, changes, clean, log, need, next_due, now)
+from ..util import (FormError, active_due, bill_date_for, changes, clean, log, need, next_due, now, paise)
 from ..web import go, page
 
 router = APIRouter()
@@ -57,6 +57,9 @@ def listing(request: Request, user=Depends(boss_user)):
             due = next_due(card["id"], card["due_day"], on)
             if due:
                 card.update(due=due.isoformat(), days=(due - on).days, soon=active_due(card["due_day"], on) == due)
+        limit = card["credit_limit"] or 0
+        card["available"] = limit - card["pending"]
+        card["used_pct"] = round(card["pending"] * 100 / limit) if limit else 0
         cards.append(card)
     cards.sort(key=lambda c: (not c["active"], c["days"] if c["days"] is not None else 999))
     return page(request, "cards.html", cards=cards)
@@ -96,13 +99,15 @@ async def save(request, user, card_id=None):
         "bill_day": day_of_month(form, "bill_day", "Bill date"),
         "due_day": day_of_month(form, "due_day", "Due date"),
         "notes": clean(form, "notes", 500),
+        "credit_limit": paise(form.get("credit_limit"), "Credit limit", required=False) or None,
         "active": 0 if form.get("inactive") else 1,
     }
     old = db.one("SELECT * FROM cards WHERE id=?", card_id) if card_id else None
     what = ""
     if old:
         what = changes(old, data, {"ref_name": "Name", "bank": "Bank", "owner_type": "Whose", "bill_day": "Bill date",
-                                   "due_day": "Due date", "notes": "Note", "active": "In use"})
+                                   "due_day": "Due date", "notes": "Note", "active": "In use",
+                                   "credit_limit": "Credit limit"})
         if decrypt(old["number_enc"]) != number:
             what += "; card number changed"
         if (old["expiry"] or "") != data["expiry"]:
@@ -143,14 +148,7 @@ async def paid(request: Request, card_id: int, user=Depends(boss_user)):
     if not due or due.isoformat() != form.get("due"):
         raise FormError("This bill is already updated, please check again")
     with db.connect() as con:
-        con.execute("INSERT OR IGNORE INTO card_paid VALUES(?,?,?)",
-                    (card_id, due.isoformat(), now().isoformat(timespec="seconds")))
-        if form.get("orders"):
-            # EMI orders stay pending: one bill does not clear them
-            upto = bill_date_for(card["bill_day"], due) if card["bill_day"] else now().date()
-            con.execute("UPDATE orders SET card_status='paid' WHERE card_id=? AND card_status='pending' "
-                        "AND pay_type='flat' AND status!='cancelled' AND order_date<=?", (card_id, upto.isoformat()))
-        log(con, user, f"Card bill paid: {card['ref_name']} (due {due.isoformat()})")
+        billing.mark_paid(con, user, card, due, bool(form.get("orders")))
     return go("/cards", f"{card['ref_name']} bill marked paid. No more reminders for this bill.")
 
 

@@ -16,6 +16,7 @@
     <label>Expiry (MM/YY)<input class="mono" name="expiry" value="{{ card.expiry or '' if card }}" inputmode="numeric" placeholder="08/29" autocomplete="off" maxlength="7"></label>
     <label>CVV<input class="mono" name="cvv" value="{{ cvv }}" inputmode="numeric" autocomplete="off" maxlength="4"></label>
     <label class="full">Bank<input name="bank" value="{{ card.bank if card }}"></label>
+    <label class="full">Credit limit ₹<input name="credit_limit" inputmode="decimal" value="{{ card.credit_limit|rupees if card and card.credit_limit }}" placeholder="Optional, e.g. 2,00,000" autocomplete="off"></label>
     <label class="full">Whose card
       <select name="owner_type">
         {% for v in ['Self', 'Family', 'Friend'] %}<option {{ 'selected' if card and card.owner_type == v }}>{{ v }}</option>{% endfor %}

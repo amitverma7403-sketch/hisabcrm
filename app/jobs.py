@@ -43,8 +43,9 @@ def send_card_reminders(now: datetime) -> int:
         text = (f"💳 Card bill due {when}\n{card['ref_name']} •••• {card['last4']}"
                 f"{' (' + card['bank'] + ')' if card['bank'] else ''}\n"
                 f"Due date: {nice_date(due.isoformat())}\nPending orders on this card: {inr(pending)}\n"
-                "Mark it Paid in the CRM to stop these reminders.")
-        if telegram.send(text):  # only logged when delivered, so failures are retried
+                "Press the button to stop these reminders.")
+        if telegram.send(text, buttons=[[("✅ Mark bill paid", f"paid:{card['id']}:{due.isoformat()}")]]):
+            # only logged when delivered, so failures are retried
             db.run("INSERT INTO reminder_log VALUES(?,?,?)", *key, slot)
             sent += 1
     return sent

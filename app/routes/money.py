@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from .. import db, jobs, sheets, telegram
+from .. import bot, db, jobs, sheets, telegram
 from ..export import HEADER, order_rows
 from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
@@ -213,7 +213,22 @@ def backup(user=Depends(boss_user)):
 @router.post("/telegram/test", dependencies=[Depends(check_csrf)])
 def telegram_test(user=Depends(boss_user)):
     if not telegram.configured():
-        raise FormError("Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env, then restart")
-    if not telegram.send("✅ Hisab CRM is connected to this chat."):
-        raise FormError("Telegram did not accept the message. Check the token and chat id.")
+        raise FormError("Telegram is not connected yet. Press Connect Telegram first.")
+    if not telegram.send("✅ Hisab CRM is connected to this chat. Send /help to see what I can do."):
+        raise FormError("Telegram did not accept the message. Check the bot token.")
     return go("/more", "Test message sent")
+
+
+@router.post("/telegram/connect", dependencies=[Depends(check_csrf)])
+def telegram_connect(user=Depends(boss_user)):
+    if not telegram.token():
+        raise FormError("Add TELEGRAM_BOT_TOKEN in .env and restart first")
+    bot.new_code()
+    return go("/more", "Now tap the Open Telegram button below and press Start")
+
+
+@router.post("/telegram/disconnect", dependencies=[Depends(check_csrf)])
+def telegram_disconnect(user=Depends(boss_user)):
+    db.run("DELETE FROM meta WHERE key IN ('telegram_chat', 'telegram_code')")
+    note(user, "Disconnected Telegram chat")
+    return go("/more", "Telegram chat disconnected")
