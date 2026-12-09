@@ -62,7 +62,11 @@ def listing(request: Request, user=Depends(boss_user)):
         card["used_pct"] = round(card["pending"] * 100 / limit) if limit else 0
         cards.append(card)
     cards.sort(key=lambda c: (not c["active"], c["days"] if c["days"] is not None else 999))
-    return page(request, "cards.html", cards=cards)
+    kinds = [k for k in ("Self", "Family", "Friend", "Company") if any(c["owner_type"] == k for c in cards)]
+    whose = request.query_params.get("whose", "")
+    if whose in kinds:  # filter by whose name the card is in
+        cards = [c for c in cards if c["owner_type"] == whose]
+    return page(request, "cards.html", cards=cards, kinds=kinds, whose=whose if whose in kinds else "")
 
 
 @router.get("/cards/new")

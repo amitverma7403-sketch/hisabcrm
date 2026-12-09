@@ -2,6 +2,10 @@
 {% block heading %}Credit cards{% endblock %}
 {% block actions %}<a class="btn primary" href="/cards/new">{{ ui.icon('plus') }}Add card</a>{% endblock %}
 {% block body %}
+{% if kinds|length > 1 or whose %}<div class="chips">
+  <a class="{{ 'on' if not whose }}" href="/cards">All</a>
+  {% for k in kinds %}<a class="{{ 'on' if whose == k }}" href="/cards?whose={{ k }}">{{ k }}</a>{% endfor %}
+</div>{% endif %}
 {% if not cards %}<div class="rows">{{ ui.empty('No cards saved.', 'card') }}</div>{% endif %}
 <div class="card-grid">
 {% for c in cards %}

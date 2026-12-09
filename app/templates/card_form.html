@@ -19,7 +19,7 @@
     <label class="full">Credit limit ₹<input name="credit_limit" inputmode="decimal" value="{{ card.credit_limit|rupees if card and card.credit_limit }}" placeholder="Optional, e.g. 2,00,000" autocomplete="off"></label>
     <label class="full">Whose card
       <select name="owner_type">
-        {% for v in ['Self', 'Family', 'Friend'] %}<option {{ 'selected' if card and card.owner_type == v }}>{{ v }}</option>{% endfor %}
+        {% for v in ['Self', 'Family', 'Friend', 'Company'] %}<option {{ 'selected' if card and card.owner_type == v }}>{{ v }}</option>{% endfor %}
       </select></label>
     <label>Bill date (1-31)<input name="bill_day" inputmode="numeric" value="{{ card.bill_day or '' if card }}"></label>
     <label>Due date (1-31)<input name="due_day" inputmode="numeric" value="{{ card.due_day or '' if card }}"></label>

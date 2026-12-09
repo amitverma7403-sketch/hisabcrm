@@ -569,3 +569,14 @@ def login_as(username, password, login):
     client.submit = lambda url, **data: client.post(url, data={"csrf": client.csrf, **data},
                                                   headers={"referer": "http://testserver/more"}, follow_redirects=False)
     return client
+
+
+def test_card_filter_by_whose_name(site):
+    login, _ = site
+    boss = login("boss")
+    boss.submit("/cards/new", ref_name="Shop Card", number="4111 1111 1111 1234", owner_type="Company")
+    boss.submit("/cards/new", ref_name="Papa Card", number="5500 0000 0000 0004", owner_type="Self")
+    both = boss.get("/cards").text
+    assert "Shop Card" in both and "Papa Card" in both and "/cards?whose=Company" in both
+    only = boss.get("/cards?whose=Company").text
+    assert "Shop Card" in only and "Papa Card" not in only
