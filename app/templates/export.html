@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block heading %}Download Excel{% endblock %}
+{% block actions %}<a class="btn primary" href="{{ download }}">{{ ui.icon('download') }}Download</a>{% endblock %}
+{% block body %}
+<section class="box">
+  <h2>What do you want?</h2>
+  <small>Dates (by order date)</small>
+  {{ ui.dates(period) }}
+  <small style="display:block;margin-top:12px">Items</small>
+  <div class="chips">
+    {% for key, label in categories.items() %}<a href="{{ pick(cat=key) }}" class="{{ 'on' if cat == key }}">{{ label }}</a>{% endfor %}
+  </div>
+  <small style="display:block;margin-top:12px">Sheets in the file</small>
+  <div class="chips">
+    <a href="{{ pick(what='all') }}" class="{{ 'on' if what == 'all' }}">Orders + Expenses + Udhaar</a>
+    <a href="{{ pick(what='orders') }}" class="{{ 'on' if what == 'orders' }}">Orders only</a>
+  </div>
+</section>
+<section class="box">
+  <div class="box-head"><h2>Preview</h2><small>{{ count }} orders · {{ total|inr }} · {{ period.label }} · {{ categories[cat] }}</small></div>
+  {% if preview %}
+  <div class="table-wrap" style="overflow-x:auto">
+  <table class="u-table">
+    <thead><tr><th>Order date</th><th>Type</th><th>Model</th><th>Variant</th><th>Order ID</th><th>Amount</th><th>Status</th><th>Sold on</th><th>Sold rate</th></tr></thead>
+    <tbody>{% for r in preview %}<tr>{% for v in r %}<td>{% if loop.index == 6 or loop.index == 9 %}{{ (v * 100)|round|int|inr if v else '' }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if count > 15 %}<small>Showing the first 15 of {{ count }}. The file has all of them.</small>{% endif %}
+  {% else %}{{ ui.empty('No orders for this choice.', 'file') }}{% endif %}
+  <div class="actions" style="margin-top:12px"><a class="btn primary" href="{{ download }}">{{ ui.icon('download') }}Download Excel</a></div>
+</section>
+{% endblock %}

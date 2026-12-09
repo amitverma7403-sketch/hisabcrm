@@ -580,3 +580,18 @@ def test_card_filter_by_whose_name(site):
     assert "Shop Card" in both and "Papa Card" in both and "/cards?whose=Company" in both
     only = boss.get("/cards?whose=Company").text
     assert "Shop Card" in only and "Papa Card" not in only
+
+
+def test_export_page_filters_and_preview(site):
+    login, _ = site
+    boss = login("boss")
+    add_order(boss, model="Phone One")
+    add_order(boss, model="Laptop One", category="laptop", gst="with")
+    page = boss.get("/export").text
+    assert "Phone One" in page and "Laptop One" in page and "2 orders" in page
+    only = boss.get("/export?cat=laptop").text
+    assert "Laptop One" in only and "Phone One" not in only
+    sheet = load_workbook(io.BytesIO(boss.get("/export.xlsx?cat=mobile&what=orders").content))
+    assert sheet.sheetnames == ["Orders"] and sheet["Orders"].max_row == 2
+    full = load_workbook(io.BytesIO(boss.get("/export.xlsx?period=yesterday").content))
+    assert full.sheetnames == ["Orders", "Expenses", "Udhaar"] and full["Orders"].max_row == 1

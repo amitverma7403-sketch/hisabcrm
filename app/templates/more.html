@@ -6,7 +6,7 @@
   <div class="rows">
     {% set items = [('/expenses', 'Expenses', 'wallet')] %}
     {% if user.admin %}{% set items = items + [('/admin', 'Admin', 'shield')] %}{% endif %}
-    {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/bills', 'Bills', 'file'), ('/activity', 'Activity log', 'clock'), ('/export.xlsx', 'Download Excel', 'download')] %}{% endif %}
+    {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/bills', 'Bills', 'file'), ('/activity', 'Activity log', 'clock'), ('/export', 'Download Excel', 'download')] %}{% endif %}
     {% for href, label, ico in items %}<a class="row" href="{{ href }}"><span class="type">{{ ui.icon(ico) }}</span><b class="grow">{{ label }}</b>›</a>{% endfor %}
   </div>
 </div>
@@ -48,11 +48,11 @@
   <div class="actions">
     <a class="btn" href="{{ sheet.link }}" target="_blank" rel="noopener">{{ ui.icon('file') }}Open Google Sheet</a>
     <form method="post" action="/sheet/sync" data-nosave>{{ ui.csrf(user) }}<button>Sync now</button></form>
-    <a class="btn" href="/export.xlsx">{{ ui.icon('download') }}Download Excel</a>
+    <a class="btn" href="/export">{{ ui.icon('download') }}Download Excel</a>
   </div>
   {% else %}
   <p>Not connected yet.<small>{% if not sheet.id_set %}GOOGLE_SHEET_ID is missing in .env. {% endif %}{% if not sheet.key_found %}The key file data/google-service-account.json is missing.{% endif %}</small></p>
-  <a class="btn" href="/export.xlsx">{{ ui.icon('download') }}Download Excel</a>
+  <a class="btn" href="/export">{{ ui.icon('download') }}Download Excel</a>
   {% endif %}
 </section>
 <section class="box">

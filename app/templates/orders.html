@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block heading %}{{ heading }}{% endblock %}
-{% block actions %}{% if user.boss %}<a class="btn desktop-only" href="/export.xlsx">{{ ui.icon('download') }}Download Excel</a>{% if sheet and sheet.enabled %}<a class="btn desktop-only" href="{{ sheet.link }}" target="_blank" rel="noopener">{{ ui.icon('file') }}Google Sheet</a>{% endif %}{% endif %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
+{% block actions %}{% if user.boss %}<a class="btn desktop-only" href="/export">{{ ui.icon('download') }}Download Excel</a>{% if sheet and sheet.enabled %}<a class="btn desktop-only" href="{{ sheet.link }}" target="_blank" rel="noopener">{{ ui.icon('file') }}Google Sheet</a>{% endif %}{% endif %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
 {% macro actions(o) %}<div class="row-actions">
   <a class="btn small" href="/orders/{{ o.id }}/edit">{{ ui.icon('edit') }}Edit</a>

@@ -175,19 +175,45 @@ def sheet(book, name, header, rows):
         ws.column_dimensions[column[0].column_letter].width = 18
 
 
+CATEGORIES = {"": "All", "mobile": "Mobiles", "laptop": "Laptops", "other": "Others"}
+
+
+def export_choice(request):
+    period = Period(request)
+    cat = request.query_params.get("cat", "")
+    cat = cat if cat in CATEGORIES else ""
+    what = "orders" if request.query_params.get("what") == "orders" else "all"
+    return period, cat, what
+
+
+@router.get("/export")
+def export_page(request: Request, user=Depends(boss_user)):
+    period, cat, what = export_choice(request)
+    rows = order_rows(period.start, period.end, cat)
+    keep = {"cat": cat, "what": what}
+    link = lambda **change: "/export?" + urlencode({**keep, **period.params, **change})
+    preview = [[r[0], r[1], r[3], r[4], r[6], r[7], r[16], r[21], r[23]] for r in rows[:15]]
+    return page(request, "export.html", period=period, cat=cat, what=what, categories=CATEGORIES, pick=link,
+                count=len(rows), total=round(sum(r[7] or 0 for r in rows) * 100), preview=preview,
+                download="/export.xlsx?" + urlencode({**keep, **period.params}))
+
+
 @router.get("/export.xlsx")
-def export(user=Depends(boss_user)):
-    note(user, "Downloaded Excel")
+def export(request: Request, user=Depends(boss_user)):
+    period, cat, what = export_choice(request)
+    note(user, f"Downloaded Excel ({CATEGORIES[cat]}, {period.label}{', orders only' if what == 'orders' else ''})")
     book = Workbook()
     book.remove(book.active)
     money = lambda v: (v or 0) / 100
-    sheet(book, "Orders", HEADER, order_rows())
-    sheet(book, "Expenses", ["Date", "Name", "Amount", "Note", "Added by"],
-          [[e["spent_date"], e["name"], money(e["amount"]), e["note"], e["by_name"]] for e in db.rows(
-              "SELECT e.*, u.name by_name FROM expenses e JOIN users u ON u.id=e.created_by ORDER BY spent_date")])
-    sheet(book, "Udhaar", ["Name", "Mobile", "Lene hain", "Dene hain"],
-          [[c["name"], c["mobile"], money(max(c["balance"], 0)), money(max(-c["balance"], 0))]
-           for c in contacts_with_balance(user)])
+    sheet(book, "Orders", HEADER, order_rows(period.start, period.end, cat))
+    if what == "all":
+        sheet(book, "Expenses", ["Date", "Name", "Amount", "Note", "Added by"],
+              [[e["spent_date"], e["name"], money(e["amount"]), e["note"], e["by_name"]] for e in db.rows(
+                  "SELECT e.*, u.name by_name FROM expenses e JOIN users u ON u.id=e.created_by "
+                  "WHERE spent_date BETWEEN ? AND ? ORDER BY spent_date", period.start, period.end)])
+        sheet(book, "Udhaar", ["Name", "Mobile", "Lene hain", "Dene hain"],
+              [[c["name"], c["mobile"], money(max(c["balance"], 0)), money(max(-c["balance"], 0))]
+               for c in contacts_with_balance(user)])
     buffer = io.BytesIO()
     book.save(buffer)
     return Response(buffer.getvalue(),

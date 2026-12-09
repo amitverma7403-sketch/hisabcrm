@@ -36,7 +36,7 @@
     {{ link('/team', 'Team members', 'team', p == '/team') }}
     {{ link('/bills', 'Bills', 'file', p == '/bills') }}
     {{ link('/activity', 'Activity log', 'clock', p == '/activity') }}
-    {{ link('/export.xlsx', 'Download Excel', 'download', false) }}
+    {{ link('/export', 'Download Excel', 'download', p == '/export') }}
     {% endif %}
     {{ link('/more', 'Settings', 'shield', p == '/more') }}
   </nav>
