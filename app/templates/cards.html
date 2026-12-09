@@ -5,44 +5,57 @@
 {% if not cards %}<div class="rows">{{ ui.empty('No cards saved.', 'card') }}</div>{% endif %}
 <div class="card-grid">
 {% for c in cards %}
-<div class="box {{ 'off' if not c.active }}">
+<div class="box cardbox {{ 'off' if not c.active }}">
   <div class="plastic t{{ c.id % 3 }}">
     <div class="line"><div><b>{{ c.ref_name }}</b><small>{{ c.bank }}</small></div><small>{{ c.owner_type }}{% if not c.active %} · not in use{% endif %}</small></div>
-    <div class="number"><code data-full="{{ c.shown }}" data-mask="•••• •••• •••• {{ c.last4 }}">•••• •••• •••• {{ c.last4 }}</code></div>
-    <div class="line meta">
-      <span><small>Valid thru</small><code>{{ c.expiry or '--/--' }}</code></span>
-      <span><small>CVV</small><code data-full="{{ c.cvv or '-' }}" data-mask="{{ '•••' if c.cvv else '-' }}">{{ '•••' if c.cvv else '-' }}</code></span>
-      <button type="button" class="small" data-reveal>Show</button>
-      <button type="button" class="small" data-copy="{{ c.number }}">Copy number</button>
-    </div>
+    <div class="number"><code>•••• •••• •••• {{ c.last4 }}</code></div>
+    <div class="line meta"><span><small>Valid thru</small><code>{{ c.expiry or '--/--' }}</code></span></div>
   </div>
-  <div class="facts">
-    <div><small>Bill date</small><b>{{ c.bill_day or '-' }}</b></div>
-    <div><small>Due date</small><b>{{ c.due_day or '-' }}</b></div>
+  <div class="summary">
     <div><small>Pending</small><b>{{ c.pending|inr }}</b></div>
+    {% if c.credit_limit %}<div><small>Available</small><b class="{{ 'red' if c.available < 0 }}">{{ c.available|inr }}</b></div>{% endif %}
+    <div><small>Due date</small><b>{{ c.due_day or '-' }}</b></div>
   </div>
-  {% if c.credit_limit %}
-  <div class="limit">
-    <div class="box-head"><span>Limit <b>{{ c.credit_limit|inr }}</b></span><span class="{{ 'red' if c.available < 0 }}">Available <b>{{ c.available|inr }}</b></span></div>
-    <div class="meter" role="img" aria-label="{{ c.used_pct }}% of limit used"><i style="width:{{ [c.used_pct, 100]|min }}%" class="{{ 'bad' if c.used_pct >= 90 else 'warn' if c.used_pct >= 70 }}"></i></div>
-    <small>{{ c.pending|inr }} used by unpaid orders ({{ c.used_pct }}%)</small>
-  </div>
-  {% endif %}
-  {% if c.commission %}<small>Commission to give: <b>{{ c.commission|inr }}</b></small>{% endif %}
-  {% if c.notes %}<small>{{ c.notes }}</small>{% endif %}
+  {% if c.credit_limit %}<div class="meter" role="img" aria-label="{{ c.used_pct }}% of limit used"><i style="width:{{ [c.used_pct, 100]|min }}%" class="{{ 'bad' if c.used_pct >= 90 else 'warn' if c.used_pct >= 70 }}"></i></div>{% endif %}
   {% if c.due %}
-  <div class="due">
-    <div class="box-head"><span>Next bill <b>{{ c.due|day }}</b></span>
-      <span class="chip {{ 'bad' if c.soon else '' }}">{% if c.days < 0 %}Overdue{% elif c.days == 0 %}Today{% else %}{{ c.days }} days{% endif %}</span></div>
-    <form method="post" action="/cards/{{ c.id }}/paid" data-confirm="Mark the {{ c.due|day }} bill of {{ c.ref_name }} as paid?">
-      {{ ui.csrf(user) }}
-      <input type="hidden" name="due" value="{{ c.due }}">
-      <label class="check"><input type="checkbox" name="orders" value="1" checked> Also mark flat orders on this bill as paid</label>
-      <button class="block">Mark bill paid</button>
-    </form>
-  </div>
+  <div class="nextbill"><span>Next bill <b>{{ c.due|day }}</b></span>
+    <span class="chip {{ 'bad' if c.soon else '' }}">{% if c.days < 0 %}Overdue{% elif c.days == 0 %}Today{% else %}{{ c.days }} days{% endif %}</span></div>
   {% endif %}
-  <p style="margin:10px 0 0"><a href="/cards/{{ c.id }}/edit">Edit card</a></p>
+  <div class="actions">
+    <button type="button" data-show-dialog="card-{{ c.id }}">Full view</button>
+    {% if c.due %}
+    <form method="post" action="/cards/{{ c.id }}/paid" data-confirm="Mark the {{ c.due|day }} bill of {{ c.ref_name }} as paid?">
+      {{ ui.csrf(user) }}<input type="hidden" name="due" value="{{ c.due }}">
+      <input type="hidden" name="orders" value="1">
+      <button class="primary">Mark bill paid</button>
+    </form>
+    {% endif %}
+  </div>
+  <dialog id="card-{{ c.id }}" class="card-full">
+    <div class="plastic t{{ c.id % 3 }}">
+      <div class="line"><div><b>{{ c.ref_name }}</b><small>{{ c.bank }}</small></div><small>{{ c.owner_type }}</small></div>
+      <div class="number"><code>{{ c.shown }}</code></div>
+      <div class="line meta">
+        <span><small>Valid thru</small><code>{{ c.expiry or '--/--' }}</code></span>
+        <span><small>CVV</small><code>{{ c.cvv or '-' }}</code></span>
+      </div>
+    </div>
+    <div class="actions"><button type="button" data-copy="{{ c.number }}">Copy number</button>{% if c.cvv %}<button type="button" data-copy="{{ c.cvv }}">Copy CVV</button>{% endif %}</div>
+    <dl class="details">
+      <div><dt>Bill date</dt><dd>{{ c.bill_day or '-' }}</dd></div>
+      <div><dt>Due date</dt><dd>{{ c.due_day or '-' }}</dd></div>
+      <div><dt>Pending on orders</dt><dd>{{ c.pending|inr }}</dd></div>
+      {% if c.credit_limit %}
+      <div><dt>Credit limit</dt><dd>{{ c.credit_limit|inr }}</dd></div>
+      <div><dt>Available</dt><dd class="{{ 'red' if c.available < 0 }}">{{ c.available|inr }}</dd></div>
+      <div><dt>Limit used</dt><dd>{{ c.used_pct }}%</dd></div>
+      {% endif %}
+      {% if c.due %}<div><dt>Next bill</dt><dd>{{ c.due|day }}</dd></div>{% endif %}
+      {% if c.commission %}<div><dt>Commission to give</dt><dd>{{ c.commission|inr }}</dd></div>{% endif %}
+      {% if c.notes %}<div class="wide"><dt>Notes</dt><dd>{{ c.notes }}</dd></div>{% endif %}
+    </dl>
+    <div class="actions"><a class="btn" href="/cards/{{ c.id }}/edit">Edit card</a><button type="button" data-close>Close</button></div>
+  </dialog>
 </div>
 {% endfor %}
 </div>

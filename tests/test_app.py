@@ -227,7 +227,7 @@ def test_card_expiry_cvv(site):
     card = db.one("SELECT * FROM cards")
     assert card["expiry"] == "08/29" and b"987" != card["cvv_enc"]
     page = boss.get("/cards").text
-    assert 'data-full="987" data-mask="•••">•••<' in page and 'data-copy="4111111111111234"' in page
+    assert '<code>987</code>' in page and 'data-copy="4111111111111234"' in page
     again = boss.submit("/cards/new", ref_name="Twice", number="4111 1111 1111 1234")
     assert "already" in again.headers["location"]
     assert "987" not in boss.get("/orders/new").text

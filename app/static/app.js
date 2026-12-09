@@ -264,6 +264,8 @@ document.addEventListener("click", (event) => {
     copyRows(dialog);
     dialog.showModal();
   }
+  const showing = event.target.closest("[data-show-dialog]");
+  if (showing) document.getElementById(showing.dataset.showDialog).showModal();
   if (event.target.closest("[data-close]")) event.target.closest("dialog").close();
 
   // delete one order from its row, or all ticked orders, after a confirm pop-up
