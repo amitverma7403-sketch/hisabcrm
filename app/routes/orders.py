@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from .. import bills, db, telegram
+from .. import bills, db, sheets, telegram
 from ..period import Period
 from ..security import boss_user, check_csrf, current_user, Forbidden
 from ..util import FormError, changes, clean, note, inr, iso_date, log, need, nice_date, paise, profit, today
@@ -80,7 +80,7 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
         args += [period.start, period.end]
     found = db.rows(f"{sql} ORDER BY {sort} DESC, o.id DESC", *args)
     return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q,
-                cards=card_choices(), period=period, by=by, date_name=DATE_COLUMN[view][1],
+                cards=card_choices(), period=period, by=by, sheet=sheets.status() if user["boss"] else None, date_name=DATE_COLUMN[view][1],
                 total=sum(o["amount"] for o in found),
                 total_profit=sum(profit(o) for o in found) if view == "sold" else 0)
 
@@ -448,19 +448,42 @@ def toggle(order_id: int, field: str, user=Depends(boss_user)):
     return go(f"/orders/{order_id}", "Updated")
 
 
-@router.post("/orders/{order_id}/delete", dependencies=[Depends(check_csrf)])
-def delete(order_id: int, user=Depends(boss_user)):
-    order = get_order(order_id, user)
-    files = bills.of(order_id)
+def remove_orders(user, order_ids) -> int:
+    """Delete orders with their udhaar entries and bill files; every one is written to the activity log."""
+    found = [get_order(i, user) for i in order_ids]
+    files = [b for o in found for b in bills.of(o["id"])]
     with db.connect() as con:
-        con.execute("DELETE FROM orders WHERE id=?", (order_id,))
-        con.execute("DELETE FROM khata WHERE order_id=?", (order_id,))
-        con.execute("DELETE FROM bills WHERE order_id=?", (order_id,))
-        log(con, user, f"Deleted order #{order_id}: {title(order)}, {inr(order['amount'])}, "
-                       f"order ID {order['order_ref'] or '-'}, IMEI / serial {order['serial'] or '-'}", order_id)
+        for order in found:
+            oid = order["id"]
+            con.execute("DELETE FROM orders WHERE id=?", (oid,))
+            con.execute("DELETE FROM khata WHERE order_id=?", (oid,))
+            con.execute("DELETE FROM bills WHERE order_id=?", (oid,))
+            log(con, user, f"Deleted order #{oid}: {title(order)}, {inr(order['amount'])}, "
+                           f"order ID {order['order_ref'] or '-'}, IMEI / serial {order['serial'] or '-'}", oid)
     for item in files:
         bills.remove_file(item["stored"])
-    return go("/orders", "Order deleted")
+    return len(found)
+
+
+def back_to(form) -> str:
+    view = str(form.get("back") or "")
+    return f"/orders?view={view}" if view in ("ordered", "stock", "sold", "cancelled") else "/orders"
+
+
+@router.post("/orders/bulk-delete", dependencies=[Depends(check_csrf)])
+async def bulk_delete(request: Request, user=Depends(boss_user)):
+    form = await request.form()
+    ids = list(dict.fromkeys(int(v) for v in form.getlist("id") if str(v).isdecimal()))
+    if not ids:
+        raise FormError("Select at least one order")
+    count = remove_orders(user, ids)
+    return go(back_to(form), f"{count} order(s) deleted")
+
+
+@router.post("/orders/{order_id}/delete", dependencies=[Depends(check_csrf)])
+async def delete(request: Request, order_id: int, user=Depends(boss_user)):
+    remove_orders(user, [order_id])
+    return go(back_to(await request.form()), "Order deleted")
 
 
 @router.post("/orders/{order_id}/bill", dependencies=[Depends(check_csrf)])

@@ -224,7 +224,7 @@ document.addEventListener("change", (event) => {
   if (event.target.matches("[data-pick], [data-check-all]")) {
     const count = new Set([...document.querySelectorAll("[data-pick]:checked")].map((box) => box.value)).size;
     document.querySelector("[data-picked]").textContent = `${count} selected`;
-    document.querySelector("[data-bulk-button]").disabled = !count;
+    document.querySelectorAll("[data-bulk-button]").forEach((button) => (button.disabled = !count));
   }
 });
 
@@ -265,6 +265,34 @@ document.addEventListener("click", (event) => {
     dialog.showModal();
   }
   if (event.target.closest("[data-close]")) event.target.closest("dialog").close();
+
+  // delete one order from its row, or all ticked orders, after a confirm pop-up
+  const one = event.target.closest("[data-delete]");
+  const many = event.target.closest("[data-delete-selected]");
+  if (one || many) {
+    const dialog = document.getElementById("delete-dialog");
+    const form = dialog.querySelector("form");
+    const ids = form.querySelector("[data-ids]");
+    ids.textContent = "";
+    delete form.dataset.sent;
+    if (one) {
+      form.setAttribute("action", one.dataset.delete);
+      dialog.querySelector("h2").textContent = "Delete order?";
+      dialog.querySelector("[data-delete-text]").textContent = one.dataset.name;
+    } else {
+      const picked = [...new Set([...document.querySelectorAll("[data-pick]:checked")].map((box) => box.value))];
+      if (!picked.length) return;
+      picked.forEach((value) => {
+        const input = document.createElement("input");
+        input.type = "hidden"; input.name = "id"; input.value = value;
+        ids.appendChild(input);
+      });
+      form.setAttribute("action", "/orders/bulk-delete");
+      dialog.querySelector("h2").textContent = `Delete ${picked.length} order(s)?`;
+      dialog.querySelector("[data-delete-text]").textContent = "All selected orders will be deleted.";
+    }
+    dialog.showModal();
+  }
 });
 
 // one row of order ID / mobile / mail / card for every copy

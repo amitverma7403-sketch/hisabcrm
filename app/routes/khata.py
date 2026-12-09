@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from .. import db
 from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user
-from ..util import FormError, clean, inr, iso_date, log, need, note, now, paise, principal, today
+from ..util import FormError, clean, inr, iso_date, log, need, note, paise, today
 from ..web import go, page
 
 router = APIRouter()
@@ -29,10 +29,10 @@ def contacts_with_balance(user):
     where = "1=1"
     if not user["boss"]:
         join += " AND k.created_by=?"
-        where = "(c.created_by=? OR k.id IS NOT NULL)"
+        where = "(c.created_by IN (?, 0) OR k.id IS NOT NULL)"
         args = [user["id"], user["id"]]
     return db.rows(f"SELECT c.*, {BALANCE} AS balance FROM contacts c LEFT JOIN khata k ON {join} "
-                   f"WHERE {where} GROUP BY c.id ORDER BY c.name COLLATE NOCASE", *args)
+                   f"WHERE {where} GROUP BY c.id ORDER BY (c.created_by=0) DESC, c.name COLLATE NOCASE", *args)
 
 
 @router.get("/khata")
@@ -50,7 +50,6 @@ def listing(request: Request, show: str = "", user=Depends(current_user)):
             sums[e["kind"]] = sums.get(e["kind"], 0) + e["amount"]
     return page(request, "khata.html", contacts=shown, show=show, period=period, entries=entries, sums=sums,
                 kinds=KINDS, sign=SIGN,
-                principal=principal() if user["boss"] else None,
                 lene=sum(c["balance"] for c in everyone if c["balance"] > 0),
                 dene=-sum(c["balance"] for c in everyone if c["balance"] < 0))
 
@@ -71,15 +70,6 @@ async def add_contact(request: Request, user=Depends(current_user)):
                         (contact, kind, amount, today(), user["id"]))
             log(con, user, f"Udhaar: {KINDS[kind]} {inr(amount)} - {name}")
     return go("/khata", "Saved")
-
-
-@router.post("/khata/principal", dependencies=[Depends(check_csrf)])
-async def set_principal(request: Request, user=Depends(boss_user)):
-    amount = paise((await request.form()).get("amount"), "Principal")
-    with db.connect() as con:
-        con.execute("INSERT OR REPLACE INTO meta VALUES('principal', ?)", (f"{amount}|{now().isoformat()}",))
-        log(con, user, f"Principal set to {inr(amount)}")
-    return go("/khata", "Principal saved")
 
 
 def get_contact(contact_id, user):
@@ -106,7 +96,7 @@ def detail(request: Request, contact_id: int, user=Depends(current_user)):
 async def add_entry(request: Request, contact_id: int, user=Depends(current_user)):
     contact = get_contact(contact_id, user)
     form = await request.form()
-    kind = clean(form, "kind")
+    kind = clean(form, "kind")  # the + button sends lene, the - button sends dene
     if kind not in KINDS:
         raise FormError("Choose the entry type")
     amount = paise(form.get("amount"))
@@ -116,13 +106,16 @@ async def add_entry(request: Request, contact_id: int, user=Depends(current_user
         con.execute("INSERT INTO khata(contact_id, kind, amount, entry_date, note, created_by) VALUES(?,?,?,?,?,?)",
                     (contact_id, kind, amount, iso_date(form.get("entry_date") or today()),
                      clean(form, "note", 300), user["id"]))
-        log(con, user, f"Udhaar: {KINDS[kind]} {inr(amount)} - {contact['name']}")
-    return go(f"/khata/{contact_id}", "Entry saved")
+        log(con, user, f"Udhaar: {KINDS[kind]} {inr(amount)} - {contact['name']}"
+            + (f" ({clean(form, 'note', 300)})" if clean(form, "note", 300) else ""))
+    return go("/khata" if form.get("from") == "list" else f"/khata/{contact_id}", f"Saved: {contact['name']}")
 
 
 @router.post("/khata/{contact_id}/permanent", dependencies=[Depends(check_csrf)])
 def permanent(contact_id: int, user=Depends(current_user)):
     contact = get_contact(contact_id, user)
+    if contact["created_by"] == 0:
+        raise FormError("Cash is always a permanent member")
     db.run("UPDATE contacts SET permanent=? WHERE id=?", 0 if contact["permanent"] else 1, contact_id)
     note(user, f"{contact['name']} {'removed from' if contact['permanent'] else 'made a'} permanent member")
     return go(f"/khata/{contact_id}", "Updated")

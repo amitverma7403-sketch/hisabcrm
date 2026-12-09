@@ -8,10 +8,11 @@ from fastapi.responses import FileResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from .. import db, jobs, telegram
+from .. import db, jobs, sheets, telegram
+from ..export import HEADER, order_rows
 from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
-from ..util import (FormError, active_due, principal, clean, inr, iso_date, log, need, note, next_due, now, paise, profit, today)
+from ..util import (FormError, active_due, clean, inr, iso_date, log, need, note, next_due, now, paise, profit, today)
 from ..web import go, page
 from .khata import contacts_with_balance
 from .orders import SELECT, own
@@ -86,7 +87,6 @@ def expenses(request: Request, user=Depends(current_user)):
                     period.start, period.end, *args)
     names = [r[0] for r in db.rows(f"SELECT DISTINCT name FROM expenses e WHERE {where} ORDER BY name", *args)]
     return page(request, "expenses.html", expenses=found, period=period, names=names,
-                principal=principal() if user["boss"] else None,
                 total=sum(e["amount"] for e in found))
 
 
@@ -180,18 +180,7 @@ def export(user=Depends(boss_user)):
     book = Workbook()
     book.remove(book.active)
     money = lambda v: (v or 0) / 100
-    sheet(book, "Orders",
-          ["Order date", "Category", "GST", "Model", "Variant", "Platform", "Order ID", "Amount", "Card", "Last 4",
-           "Flat/EMI", "Order mobile", "Order email", "Card payment", "Commission", "Commission paid", "Status",
-           "Delivery date", "Delivered on", "IMEI / Serial", "IMEI 2", "Sold date", "Buyer", "Selling rate",
-           "Profit", "Added by"],
-          [[o["order_date"], o["category"], o["gst"], o["model"], o["variant"], o["platform"], o["order_ref"],
-            money(o["amount"]), o["card_ref"], o["card_last4"], o["pay_type"], o["order_mobile"], o["order_email"],
-            o["card_status"], money(o["commission"]), "yes" if o["commission_paid"] else "no",
-            "sold" if o["sold_date"] else o["status"], o["expected_date"], o["delivered_date"], o["serial"],
-            o["serial2"], o["sold_date"], o["buyer"], money(o["sold_price"]) if o["sold_date"] else None,
-            money(profit(o)) if o["sold_date"] else None, o["added_by"]]
-           for o in db.rows(f"{SELECT} ORDER BY o.order_date, o.id")])
+    sheet(book, "Orders", HEADER, order_rows())
     sheet(book, "Expenses", ["Date", "Name", "Amount", "Note", "Added by"],
           [[e["spent_date"], e["name"], money(e["amount"]), e["note"], e["by_name"]] for e in db.rows(
               "SELECT e.*, u.name by_name FROM expenses e JOIN users u ON u.id=e.created_by ORDER BY spent_date")])
@@ -203,6 +192,15 @@ def export(user=Depends(boss_user)):
     return Response(buffer.getvalue(),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="hisab-{today()}.xlsx"'})
+
+
+@router.post("/sheet/sync", dependencies=[Depends(check_csrf)])
+def sheet_sync(user=Depends(boss_user)):
+    problem = sheets.sync_now(force=True)
+    if problem:
+        raise FormError(problem)
+    note(user, "Synced the Google Sheet")
+    return go("/more", "Google Sheet updated")
 
 
 @router.get("/backup.db")

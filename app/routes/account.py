@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Request
 
-from .. import db, security, telegram
+from .. import db, security, sheets, telegram
 from ..security import boss_user, check_csrf, current_user
 from ..util import FormError, clean, log, need, note
 from ..web import go, page
@@ -45,7 +45,8 @@ def logout(request: Request, user=Depends(current_user)):
 
 @router.get("/more")
 def more(request: Request, user=Depends(current_user)):
-    return page(request, "more.html", telegram_ok=telegram.configured())
+    return page(request, "more.html", telegram_ok=telegram.configured(),
+                sheet=sheets.status() if user["boss"] else None)
 
 
 def good_password(form) -> str:

@@ -235,6 +235,28 @@ dialog h2{margin-bottom:6px}
 .scanner p{margin:12px 0;font-size:14px}
 .scanner .dialog-buttons{flex-wrap:wrap}.scanner .dialog-buttons>*{flex:1;margin:0;white-space:nowrap}
 
+/* one-line forms, udhaar rows */
+.inline-form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px;margin-bottom:14px}
+.inline-form label{margin:0;flex:1;min-width:130px}.inline-form label.grow2{flex:2;min-width:180px}
+.inline-form label.check{flex:none;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px}
+.inline-form button{min-height:44px}
+.danger-soft{color:var(--bad,#c0392b)}
+.u-table{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.u-head,.u-row{display:grid;grid-template-columns:minmax(170px,1.1fr) 140px minmax(0,2.4fr);gap:14px;align-items:center;padding:10px 16px}
+.u-head{font-size:12px;font-weight:600;color:var(--mut);background:var(--tint);text-transform:uppercase;letter-spacing:.03em}
+.u-row{border-top:1px solid var(--line)}
+.u-row[hidden]{display:none}
+.u-name{display:flex;align-items:center;gap:10px;min-width:0;color:var(--text)}
+.u-name small,.u-bal small{display:block;color:var(--mut)}
+.u-bal b{font-size:16px}
+.u-form{display:flex;gap:8px;margin:0}.u-form input{margin:0;min-width:0}
+.u-form input[name=amount]{width:130px;flex:none}.u-form input[name=note]{flex:1}
+.u-form .sign{width:44px;min-height:44px;padding:0;font-size:22px;line-height:1;flex:none}
+.sign.plus{background:var(--acc);border-color:var(--acc);color:#fff}
+.sign.minus{color:var(--bad,#c0392b);border-color:currentColor}
+.hint{color:var(--mut);font-size:13px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.actions form{margin:0}
+
 /* date filter */
 .dates{margin-bottom:14px}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.chips::-webkit-scrollbar{display:none}
@@ -286,6 +308,12 @@ input[type=file]{padding:8px;max-width:100%}
   .search.wrap>select,.search.wrap>input[type=date]{flex:1;min-width:0}
   .search.wrap>input[name=q]{flex-basis:60%}
   .copy-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .u-head{display:none}
+  .u-row{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;padding:12px 14px}
+  .u-form{grid-column:1/-1}
+  .u-form input[name=amount]{width:96px}
+  .inline-form label,.inline-form label.grow2{flex:1 1 100%}
+  .inline-form button{flex:1 1 100%}
   /* phone: details, bill, actions, then history */
   .cols.order-cols{display:flex;flex-direction:column;align-items:stretch}
   .order-cols>.left-col{display:contents}

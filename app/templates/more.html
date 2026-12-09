@@ -15,6 +15,21 @@
   <form method="post" action="/telegram/test">{{ ui.csrf(user) }}<button>Send test message</button></form>
 </section>
 <section class="box">
+  <div class="box-head"><h2>Google Sheet (live)</h2>
+    <span class="chip {{ 'ok' if sheet.state == 'ok' else 'bad' if sheet.state == 'error' or not sheet.enabled else '' }}">{{ ('Synced' if sheet.state == 'ok' else 'Error' if sheet.state == 'error' else 'Waiting') if sheet.enabled else 'Not set up' }}</span></div>
+  {% if sheet.enabled %}
+  <p>Orders are copied here a few seconds after you add, edit or delete one.{% if sheet.when %}<small>Last sync {{ sheet.when[:10]|day }} {{ sheet.when[11:16] }}{% if sheet.text %} · {{ sheet.text }}{% endif %}</small>{% endif %}</p>
+  <div class="actions">
+    <a class="btn" href="{{ sheet.link }}" target="_blank" rel="noopener">{{ ui.icon('file') }}Open Google Sheet</a>
+    <form method="post" action="/sheet/sync" data-nosave>{{ ui.csrf(user) }}<button>Sync now</button></form>
+    <a class="btn" href="/export.xlsx">{{ ui.icon('download') }}Download Excel</a>
+  </div>
+  {% else %}
+  <p>Not connected yet.<small>{% if not sheet.id_set %}GOOGLE_SHEET_ID is missing in .env. {% endif %}{% if not sheet.key_found %}The key file data/google-service-account.json is missing.{% endif %}</small></p>
+  <a class="btn" href="/export.xlsx">{{ ui.icon('download') }}Download Excel</a>
+  {% endif %}
+</section>
+<section class="box">
   <h2>Backup</h2>
   <a class="btn" href="/backup.db">{{ ui.icon('download') }}Download backup</a>
 </section>

@@ -62,17 +62,23 @@ def db_path():
 
 
 @contextmanager
-def connect():
+def connect(watch=True):
     con = sqlite3.connect(db_path(), timeout=15)
     con.row_factory = sqlite3.Row
+    before = con.total_changes
+    changed = False
     try:
         yield con
         con.commit()
+        changed = con.total_changes != before
     except BaseException:
         con.rollback()
         raise
     finally:
         con.close()
+    if changed and watch:
+        from . import sheets  # live Google Sheet follows every change (does nothing when not set up)
+        sheets.touch()
 
 
 def init():
@@ -82,6 +88,12 @@ def init():
         for table, column, kind in NEW_COLUMNS:  # upgrades an older database in place
             if column not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+        # "Cash" is always there; created_by 0 means every team member can use it
+        cash = con.execute("SELECT id FROM contacts WHERE lower(name)='cash' AND mobile='' ORDER BY id").fetchone()
+        if cash:
+            con.execute("UPDATE contacts SET created_by=0, permanent=1 WHERE id=?", (cash["id"],))
+        else:
+            con.execute("INSERT INTO contacts(name, mobile, kind, permanent, created_by) VALUES('Cash','','other',1,0)")
 
 
 def rows(sql, *args):

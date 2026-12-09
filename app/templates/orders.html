@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block heading %}{{ heading }}{% endblock %}
-{% block actions %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
+{% block actions %}{% if user.boss %}<a class="btn desktop-only" href="/export.xlsx">{{ ui.icon('download') }}Download Excel</a>{% if sheet and sheet.enabled %}<a class="btn desktop-only" href="{{ sheet.link }}" target="_blank" rel="noopener">{{ ui.icon('file') }}Google Sheet</a>{% endif %}{% endif %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
 {% macro actions(o) %}<div class="row-actions">
   <a class="btn small" href="/orders/{{ o.id }}/edit">{{ ui.icon('edit') }}Edit</a>
   <button type="button" class="small" data-duplicate="/orders/{{ o.id }}/duplicate" data-name="{{ o.model }} {{ o.variant or '' }}">{{ ui.icon('copy') }}Duplicate</button>
+  {% if user.boss %}<button type="button" class="small danger-soft" data-delete="/orders/{{ o.id }}/delete" data-name="{{ o.model }} {{ o.variant or '' }}">{{ ui.icon('trash') }}Delete</button>{% endif %}
 </div>{% endmacro %}
 <div class="toolbar">
   <div class="seg">
@@ -39,13 +40,14 @@
 <p class="summary">{% if period.active %}{{ period.label }} · {% endif %}{{ orders|length }} item(s) · Buying {{ total|inr }}
 {% if view == 'sold' and user.boss %} · Profit <b class="{{ 'red' if total_profit < 0 else 'green' }}">{{ total_profit|inr }}</b>{% endif %}</p>
 
-{% set pick = view == 'stock' %}
+{% set pick = view == 'stock' or user.boss %}
 {% if not orders %}<div class="rows">{{ ui.empty('Nothing in these dates.' if period.active else 'Nothing here yet.') }}</div>{% else %}
 {% if pick %}
 <form id="bulk" method="get" action="/orders/bulk-sell" class="bulk" data-nosave>
   <label class="check"><input type="checkbox" data-check-all> Select all</label>
   <span data-picked>0 selected</span>
-  <button class="primary" data-bulk-button disabled>Sell selected</button>
+  {% if view == 'stock' %}<button class="primary" data-bulk-button disabled>Sell selected</button>{% endif %}
+  {% if user.boss %}<button type="button" class="danger" data-bulk-button data-delete-selected disabled>{{ ui.icon('trash') }}Delete selected</button>{% endif %}
 </form>
 {% endif %}
 <div class="table-wrap desktop-only"><table>
@@ -106,4 +108,17 @@
 </div>
 {% endif %}
 {{ ui.duplicate_dialog(user, cards) }}
+{% if user.boss %}
+<dialog id="delete-dialog">
+  <form method="post" action="">
+    {{ ui.csrf(user) }}
+    <input type="hidden" name="back" value="{{ view }}">
+    <div data-ids></div>
+    <h2>Delete order?</h2>
+    <p data-delete-text></p>
+    <p class="red">Its bills, udhaar balance from the sale and activity links go too. This cannot be undone.</p>
+    <div class="dialog-buttons"><button type="button" data-close>Cancel</button><button class="danger">Yes, delete</button></div>
+  </form>
+</dialog>
+{% endif %}
 {% endblock %}

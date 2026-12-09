@@ -215,24 +215,9 @@ def test_bulk_sell(site):
     data = {f"price_{i}": "52000" for i in ids}
     boss.submit("/orders/bulk-sell", id=ids, buyer="Sharma", buyer_mobile="98", received="100000", **data)
     assert db.one("SELECT COUNT(*) n FROM orders WHERE sold_date IS NOT NULL")["n"] == 3
-    assert db.one("SELECT COUNT(*) n FROM contacts")["n"] == 1
+    assert db.one("SELECT COUNT(*) n FROM contacts WHERE name!='Cash'")["n"] == 1
     assert db.one("SELECT SUM(amount) v FROM khata")["v"] == (156000 - 100000) * 100
     assert "err=" in boss.submit("/orders/bulk-sell", id=ids, buyer="Again", **data).headers["location"]
-
-
-def test_principal_goes_down_with_expenses(site):
-    login, _ = site
-    boss, ravi = login("boss"), login("ravi")
-    boss.submit("/expenses", name="Old", amount="999")
-    boss.submit("/khata/principal", amount="1,00,000")
-    ravi.submit("/expenses", name="Tea", amount="100")
-    boss.submit("/expenses", name="Rent", amount="5000")
-    assert util.principal() == (100000 - 5100) * 100
-    assert "₹94,900" in boss.get("/khata").text and "₹94,900" in boss.get("/expenses").text
-    assert "principal" not in ravi.get("/khata").text.lower() and "principal" not in ravi.get("/expenses").text.lower()
-    assert ravi.submit("/khata/principal", amount="1").status_code == 403
-    boss.submit("/khata/contact", name="Mohan", entry="dene", amount="700")
-    assert "₹700" in boss.get("/khata").text and "Mujhe dene" not in boss.get("/").text
 
 
 def test_card_expiry_cvv(site):
@@ -386,3 +371,82 @@ def test_download_all_bills(site):
     assert "Vivobook" in boss.get("/bills").text
     assert ravi.get("/bills").status_code == 403 and ravi.get("/bills.zip").status_code == 403
     assert "attachment" in boss.get("/bills/1?download=1").headers["content-disposition"]
+
+
+def test_delete_one_and_bulk_with_confirm(site):
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    ids = [add_order(boss, model=f"Del{i}") for i in range(4)]
+    page = boss.get("/orders").text
+    assert "data-delete-selected" in page and f'data-delete="/orders/{ids[0]}/delete"' in page
+    assert "delete-dialog" not in ravi.get("/orders").text and "data-delete-selected" not in ravi.get("/orders").text
+    assert ravi.submit(f"/orders/{ids[0]}/delete").status_code == 403
+    assert ravi.submit("/orders/bulk-delete", id=[str(ids[0])]).status_code == 403
+    assert "err=" in boss.submit("/orders/bulk-delete").headers["location"]
+
+    assert "view=ordered" in boss.submit(f"/orders/{ids[0]}/delete", back="ordered").headers["location"]
+    boss.submit("/orders/bulk-delete", id=[str(i) for i in ids[1:3]], back="ordered")
+    left = [r["model"] for r in db.rows("SELECT model FROM orders")]
+    assert left == ["Del3"]
+    assert "Deleted order" in boss.get("/activity").text
+
+
+def test_cash_and_inline_udhaar(site):
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    cash = db.one("SELECT * FROM contacts WHERE name='Cash'")
+    assert cash["permanent"] == 1 and cash["created_by"] == 0
+    page = ravi.get("/khata").text
+    assert "Cash" in page and f'action="/khata/{cash["id"]}/entry"' in page
+    ravi.submit(f"/khata/{cash['id']}/entry", kind="lene", amount="500", note="shop sale", **{"from": "list"})
+    boss.submit(f"/khata/{cash['id']}/entry", kind="dene", amount="120", note="tea", **{"from": "list"})
+    assert db.one("SELECT SUM(CASE kind WHEN 'lene' THEN amount ELSE -amount END) v FROM khata")["v"] == 38000
+    assert "shop sale" in boss.get(f"/khata/{cash['id']}").text
+    assert "err=" in boss.submit(f"/khata/{cash['id']}/permanent").headers["location"]
+    boss.submit("/khata/contact", name="Cash", mobile="", amount="", permanent="1")
+    assert db.one("SELECT COUNT(*) n FROM contacts WHERE lower(name)='cash'")["n"] == 1
+    assert "principal" not in boss.get("/khata").text.lower() and "principal" not in boss.get("/expenses").text.lower()
+    assert boss.post("/khata/principal", data={"csrf": boss.csrf}).status_code in (404, 405)
+
+
+def test_live_google_sheet(site, monkeypatch, tmp_path):
+    from app import sheets
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    sent = []
+
+    def fake(method, path, body=None):
+        sent.append((method, path, body))
+        return {"sheets": [{"properties": {"title": "Sheet1"}}]} if method == "GET" else {}
+
+    key = tmp_path / "key.json"
+    key.write_text("{}")
+    monkeypatch.setenv("GOOGLE_SHEET_ID", "https://docs.google.com/spreadsheets/d/abc123XYZ/edit")
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_FILE", str(key))
+    monkeypatch.setattr(sheets, "_api", fake)
+    monkeypatch.setattr(sheets, "_last", "")
+    assert sheets.sheet_id() == "abc123XYZ" and sheets.enabled()
+
+    add_order(boss, model="SheetPhone", order_ref="SH-1")
+    assert sheets.sync_now() == ""
+    methods = [(m, p.split("?")[0]) for m, p, _ in sent]
+    assert ("POST", ":batchUpdate") in methods and ("POST", "/values/Orders:clear") in methods
+    values = next(b for m, p, b in sent if m == "PUT")["values"]
+    assert values[0][0] == "Order date" and values[1][3] == "SheetPhone" and "1234" not in str(values)
+    count = len(sent)
+    assert sheets.sync_now() == "" and len(sent) == count  # nothing changed: nothing sent
+
+    order = db.one("SELECT id FROM orders")["id"]
+    boss.submit(f"/orders/{order}/delete")
+    assert sheets.sync_now() == ""
+    assert [row[3] for row in next(b for m, p, b in reversed(sent) if m == "PUT")["values"][1:]] == []
+
+    assert "Open Google Sheet" in boss.get("/more").text
+    assert boss.submit("/sheet/sync").status_code in (302, 303)
+    assert ravi.submit("/sheet/sync").status_code == 403
+    assert "Google Sheet" not in ravi.get("/more").text
+
+    def broken(*a, **k):
+        raise RuntimeError("Google said: no access")
+    monkeypatch.setattr(sheets, "_api", broken)
+    assert "no access" in boss.submit("/sheet/sync").headers["location"].replace("+", " ")

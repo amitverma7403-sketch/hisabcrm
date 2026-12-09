@@ -7,3 +7,4 @@ data/
 .venv/
 __pycache__/
 .pytest_cache/
+*service-account*.json

@@ -12,6 +12,9 @@ udhaar, expenses, team logins and Telegram alerts. Made for phone screens.
 | Orders → Catalog | Delivered items in stock. Mark **sold** with buyer and rate |
 | Orders → Sold | Profit per item = selling rate − buying amount − commission |
 | Edit / Duplicate | Buttons on every order in the list. Every detail can be corrected, also IMEI and selling rate |
+| Delete (boss) | Delete button on each order and **Delete selected** with tick boxes; both ask to confirm |
+| Live Google Sheet | Orders tab is rewritten a few seconds after any add, edit or delete. See below |
+| Udhaar | One row per person: name, pending, then amount + note with **+** / **−** buttons. **Cash** is always there |
 | Duplicate | Each copy can have its own order ID, mobile, mail ID and card. Paste a column from Excel |
 | Dates | All / Today / Yesterday / Tomorrow / This month / Custom on the dashboard, orders, udhaar, expenses, bills, activity and team report |
 | Bills (boss) | View or download one bill, or **Download all** as one ZIP for the chosen dates |
@@ -119,3 +122,13 @@ python run.py
 ```
 
 Open http://127.0.0.1:8791
+
+## Live Google Sheet (optional)
+
+1. Google Cloud Console → create a project → **APIs & Services → Library** → enable **Google Sheets API**.
+2. **IAM & Admin → Service accounts** → create one → **Keys → Add key → JSON**. A file downloads.
+3. Save that file on the server as `data/google-service-account.json` (it is never uploaded to GitHub).
+4. Make an empty Google Sheet and **Share** it with the `client_email` from the JSON file as **Editor**.
+5. Add `GOOGLE_SHEET_ID=` (the sheet link or the long id in it) to `.env` and restart.
+
+The CRM then keeps a tab called **Orders** up to date. Settings shows the last sync and has **Sync now**. **Download Excel** works with or without it.

@@ -2,32 +2,42 @@
 {% block heading %}Expenses{% endblock %}
 {% block body %}
 {{ ui.dates(period) }}
-<div class="stats {{ 'two' if user.boss else 'one' }}">
+<div class="stats one">
   {{ ui.stat('Expenses · ' ~ period.label, total|inr, 'wallet') }}
-  {% if user.boss %}{{ ui.stat('Total principal', principal|inr if principal is not none else 'Set in Udhaar', 'udhaar', '/khata', 'red' if principal is not none and principal < 0 else '') }}{% endif %}
 </div>
-<div class="cols form-left">
-  <form method="post" action="/expenses" class="box">
-    {{ ui.csrf(user) }}
-    <label>Name *<input name="name" list="names" required placeholder="Rent, courier, tea…"></label>
-    <div class="fields">
-      <label>Amount ₹ *<input name="amount" inputmode="decimal" required></label>
-      <label>Date<input type="date" name="spent_date" value="{{ today }}"></label>
-    </div>
-    <button class="primary block">Add expense</button>
-  </form>
-  <div>
-    <div class="rows">
-    {% for e in expenses %}
-    <div class="row">
-      <span class="type">{{ ui.icon('wallet') }}</span>
-      <div class="grow"><b>{{ e.name }}</b><small>{{ e.spent_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
-      <b>{{ e.amount|inr }}</b>
-      <form method="post" action="/expenses/{{ e.id }}/delete" data-confirm="Delete this expense?">{{ ui.csrf(user) }}<button class="small danger">Delete</button></form>
-    </div>
-    {% else %}{{ ui.empty('No expenses in these dates.', 'wallet') }}{% endfor %}
-    </div>
-  </div>
+<form method="post" action="/expenses" class="inline-form box">
+  {{ ui.csrf(user) }}
+  <label class="grow2">Expense name *<input name="name" list="names" required placeholder="Rent, courier, tea…" autocomplete="off"></label>
+  <label>Amount ₹ *<input name="amount" inputmode="decimal" required autocomplete="off"></label>
+  <label>Date<input type="date" name="spent_date" value="{{ today }}"></label>
+  <button class="primary">{{ ui.icon('plus') }}Add expense</button>
+</form>
+
+{% if not expenses %}<div class="rows">{{ ui.empty('No expenses in these dates.', 'wallet') }}</div>{% else %}
+<div class="table-wrap desktop-only"><table>
+  <thead><tr><th>Date</th><th>Expense</th><th>Added by</th><th class="num">Amount</th><th></th></tr></thead>
+  <tbody>
+  {% for e in expenses %}
+  <tr>
+    <td>{{ e.spent_date|day }}</td>
+    <td><b>{{ e.name }}</b>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</td>
+    <td>{{ e.by_name }}</td>
+    <td class="num"><b>{{ e.amount|inr }}</b></td>
+    <td class="num"><form method="post" action="/expenses/{{ e.id }}/delete" data-confirm="Delete this expense?">{{ ui.csrf(user) }}<button class="small danger-soft">{{ ui.icon('trash') }}Delete</button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="rows mobile-only">
+{% for e in expenses %}
+<div class="row">
+  <span class="type">{{ ui.icon('wallet') }}</span>
+  <div class="grow"><b>{{ e.name }}</b><small>{{ e.spent_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
+  <b>{{ e.amount|inr }}</b>
+  <form method="post" action="/expenses/{{ e.id }}/delete" data-confirm="Delete this expense?">{{ ui.csrf(user) }}<button class="small danger-soft" aria-label="Delete">{{ ui.icon('trash') }}</button></form>
 </div>
+{% endfor %}
+</div>
+{% endif %}
 <datalist id="names">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist>
 {% endblock %}
