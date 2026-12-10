@@ -4,7 +4,7 @@
 <div class="form-page">
 <div class="menu">
   <div class="rows">
-    {% set items = [('/expenses', 'Expenses', 'wallet')] %}
+    {% set items = [('/bookings', 'Bookings', 'file'), ('/expenses', 'Expenses', 'wallet')] %}
     {% if user.admin %}{% set items = items + [('/admin', 'Admin', 'shield')] %}{% endif %}
     {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/bills', 'Bills', 'file'), ('/activity', 'Activity log', 'clock'), ('/export', 'Download Excel', 'download')] %}{% endif %}
     {% for href, label, ico in items %}<a class="row" href="{{ href }}"><span class="type">{{ ui.icon(ico) }}</span><b class="grow">{{ label }}</b>›</a>{% endfor %}

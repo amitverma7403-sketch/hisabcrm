@@ -29,8 +29,7 @@ LABELS = {"category": "Category", "gst": "GST", "model": "Model", "variant": "Va
           "order_email": "Mail ID", "card_status": "Card payment", "commission": "Commission",
           "commission_paid": "Commission given", "expected_date": "Delivery date", "notes": "Note",
           "serial": "IMEI / Serial", "serial2": "IMEI 2", "delivered_date": "Delivered on",
-          "sold_price": "Selling rate", "sold_date": "Sold date", "customer_name": "Booked for",
-          "customer_mobile": "Customer mobile", "advance": "Advance", "booked_rate": "Booked rate"}
+          "sold_price": "Selling rate", "sold_date": "Sold date"}
 VIEWS = {
     "ordered": ("Pending delivery", "status='ordered'", "order_date"),
     "stock": ("Catalog / in stock", "status='delivered' AND sold_date IS NULL", "delivered_date"),
@@ -130,13 +129,7 @@ def read_form(form) -> dict:
         "expected_date": iso_date(form.get("expected_date"), "Delivery date", required=False),
         "notes": clean(form, "notes", 500),
         "card_id": None, "card_ref": "", "card_last4": "",
-        "customer_name": "", "customer_mobile": "", "advance": None, "booked_rate": None,
     }
-    if form.get("booked") == "1":  # a customer asked us to book this for him
-        data.update(customer_name=need(form, "customer_name", "Customer name"),
-                    customer_mobile=clean(form, "customer_mobile", 20),
-                    advance=paise(form.get("advance"), "Advance", required=False),
-                    booked_rate=paise(form.get("booked_rate"), "Rate agreed with customer", required=False))
     choice = clean(form, "card_id")
     if choice == "other":
         last4 = clean(form, "other_last4")
@@ -159,6 +152,7 @@ def insert_units(con, user, data, form, count, source=""):
     own_fields = {"order_ref": "copy_ref", "order_mobile": "copy_mobile", "order_email": "copy_email"}
     typed = {field: [str(v).strip()[:200] for v in form.getlist(name)] for field, name in own_fields.items()}
     row_cards = [str(v) for v in form.getlist("copy_card")]
+    last4s, card_names = form.getlist("copy_last4"), form.getlist("copy_cardref")
     ids = []
     for i in range(count):
         row = dict(data)
@@ -174,6 +168,12 @@ def insert_units(con, user, data, form, count, source=""):
             if not card:
                 raise FormError("Card not found")
             row.update(card_id=card["id"], card_ref=card["ref_name"], card_last4=card["last4"])
+        elif count > 1 and choice == "other":  # a card that is not saved: last 4 digits and a name
+            last4 = str(last4s[i]).strip() if i < len(last4s) else ""
+            name = str(card_names[i]).strip()[:60] if i < len(card_names) else ""
+            if not re.fullmatch(r"\d{4}", last4) or not name:
+                raise FormError(f"Unit {i + 1}: enter the last 4 digits and a name for the other card")
+            row.update(card_id=None, card_ref=name, card_last4=last4)
         row["card_status"] = "na" if not row["card_last4"] else (
             data["card_status"] if row["card_last4"] == data["card_last4"] else "pending")
         new_id = con.execute(f"INSERT INTO orders({','.join(row)}) VALUES({','.join('?' * len(row))})",
@@ -184,7 +184,7 @@ def insert_units(con, user, data, form, count, source=""):
             + (f", order ID {row['order_ref']}" if row["order_ref"] else "")
             + (f", mobile {row['order_mobile']}" if row["order_mobile"] and count > 1 else "")
             + (f", card {row['card_ref']} {row['card_last4']}" if row["card_last4"] else "")
-            + (f", booked for {row['customer_name']}" if row["customer_name"] else ""), new_id)
+            , new_id)
     return ids
 
 

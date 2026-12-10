@@ -71,7 +71,17 @@ document.addEventListener("click", (event) => {
   if (!button) return;
   const rows = [...button.closest("[data-units-box]").querySelectorAll(".copy-row")].filter((row) => !row.disabled);
   const names = button.dataset.same === "all" ? ["copy_ref", "copy_mobile", "copy_email", "copy_card"] : [button.dataset.same];
+  if (names.includes("copy_card")) names.push("copy_last4", "copy_cardref");
   names.forEach((name) => rows.slice(1).forEach((row) => (row.querySelector(`[name=${name}]`).value = rows[0].querySelector(`[name=${name}]`).value)));
+  rows.forEach(otherCard);
+});
+// a unit that uses a card which is not saved asks for its last 4 digits and name
+function otherCard(row) {
+  const extra = row.querySelector(".other-card");
+  if (extra) extra.hidden = row.querySelector("[name=copy_card]").value !== "other";
+}
+document.addEventListener("change", (event) => {
+  if (event.target.matches("[name=copy_card]")) otherCard(event.target.closest(".copy-row"));
 });
 
 // GST starts as With GST for laptops and Without GST for everything else, until you change it yourself

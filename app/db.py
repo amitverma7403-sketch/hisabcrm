@@ -49,14 +49,18 @@ CREATE TABLE IF NOT EXISTS activity(
 CREATE TABLE IF NOT EXISTS bills(
   id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, stored TEXT NOT NULL, original TEXT,
   uploaded_by INTEGER NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bookings(
+  id INTEGER PRIMARY KEY, party_name TEXT NOT NULL, party_mobile TEXT, model TEXT NOT NULL, variant TEXT,
+  category TEXT, gst TEXT, units INTEGER NOT NULL DEFAULT 1, received_units INTEGER NOT NULL DEFAULT 0,
+  rate INTEGER NOT NULL DEFAULT 0, advance INTEGER NOT NULL DEFAULT 0, booked_date TEXT NOT NULL,
+  expected_date TEXT, status TEXT NOT NULL DEFAULT 'open', note TEXT, created_by INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS teams(slug TEXT PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
 
 NEW_COLUMNS = [("cards", "expiry", "TEXT"), ("cards", "cvv_enc", "BLOB"), ("cards", "credit_limit", "INTEGER"), ("expenses", "created_at", "TEXT"),
-               ("activity", "order_id", "INTEGER"), ("orders", "customer_name", "TEXT"), ("orders", "customer_mobile", "TEXT"),
-               ("orders", "advance", "INTEGER"), ("orders", "booked_rate", "INTEGER")]
+               ("activity", "order_id", "INTEGER")]
 
 
 def db_path():

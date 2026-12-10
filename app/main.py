@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import bot, config, db, jobs, security, sheets, teams
-from .routes import account, admin, cards, khata, money, orders
+from .routes import account, admin, bookings, cards, khata, money, orders
 from .util import FormError
 from .web import go
 
@@ -31,7 +31,7 @@ def create_app(run_jobs: bool = True) -> FastAPI:
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=config.ROOT / "app" / "static"), name="static")
-    for module in (account, orders, cards, khata, money, admin):
+    for module in (account, orders, bookings, cards, khata, money, admin):
         app.include_router(module.router)
 
     @app.get("/favicon.ico")

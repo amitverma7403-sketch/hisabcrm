@@ -25,20 +25,6 @@
   </section>
 
   <section class="box">
-    <h2>Who is it for?</h2>
-    <div class="choice">
-      <label><input type="radio" name="booked" value="" {{ 'checked' if not (o and o.customer_name) }}><span>My own stock</span></label>
-      <label><input type="radio" name="booked" value="1" {{ 'checked' if o and o.customer_name }}><span>Booked for a customer</span></label>
-    </div>
-    <div class="fields" data-show="booked=1">
-      <label>Customer name *<input name="customer_name" value="{{ o.customer_name if o }}" autocomplete="off"></label>
-      <label>Customer mobile<input name="customer_mobile" inputmode="tel" value="{{ o.customer_mobile if o }}" autocomplete="off"></label>
-      <label>Advance received ₹ <small>(each unit)</small><input name="advance" inputmode="decimal" value="{{ o.advance|rupees if o and o.advance }}" placeholder="0"></label>
-      <label>Rate agreed ₹ <small>(each unit)</small><input name="booked_rate" inputmode="decimal" value="{{ o.booked_rate|rupees if o and o.booked_rate }}"></label>
-    </div>
-  </section>
-
-  <section class="box">
     <h2>Purchase</h2>
     <div class="fields">
       <label>Amount ₹ *<input name="amount" inputmode="decimal" value="{{ o.amount|rupees if o }}" required></label>
@@ -77,7 +63,12 @@
         <input name="copy_mobile" placeholder="Mobile no" aria-label="Mobile no" inputmode="tel" autocomplete="off">
         <input name="copy_email" placeholder="Mail ID" aria-label="Mail ID" inputmode="email" autocapitalize="none" autocomplete="off">
         <select name="copy_card" aria-label="Card"><option value="">Card as picked below</option><option value="none">No card</option>
-          {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}</select>
+          {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}
+          <option value="other">Other card (type details)</option></select>
+        <span class="other-card" hidden>
+          <input name="copy_last4" placeholder="Last 4 digits" aria-label="Last 4 digits" inputmode="numeric" maxlength="4" autocomplete="off">
+          <input name="copy_cardref" placeholder="Card name, like Amit SBI" aria-label="Card name" autocomplete="off">
+        </span>
       </fieldset>
     </template>
   </section>

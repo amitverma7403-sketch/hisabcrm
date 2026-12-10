@@ -211,6 +211,13 @@ def export(request: Request, user=Depends(boss_user)):
               [[e["spent_date"], e["name"], money(e["amount"]), e["note"], e["by_name"]] for e in db.rows(
                   "SELECT e.*, u.name by_name FROM expenses e JOIN users u ON u.id=e.created_by "
                   "WHERE spent_date BETWEEN ? AND ? ORDER BY spent_date", period.start, period.end)])
+        sheet(book, "Bookings", ["Booked date", "Party", "Mobile", "Model", "Variant", "GST", "Units", "Received units", "Rate", "Total",
+                                 "Advance", "Balance", "Expected delivery", "Status", "Added by"],
+              [[b["booked_date"], b["party_name"], b["party_mobile"], b["model"], b["variant"], b["gst"], b["units"], b["received_units"],
+                money(b["rate"]), money(b["rate"] * b["units"]), money(b["advance"]), money(b["rate"] * b["units"] - b["advance"]),
+                b["expected_date"], b["status"], b["by_name"]] for b in db.rows(
+                  "SELECT b.*, u.name by_name FROM bookings b JOIN users u ON u.id=b.created_by "
+                  "WHERE booked_date BETWEEN ? AND ? ORDER BY booked_date", period.start, period.end)])
         sheet(book, "Udhaar", ["Name", "Mobile", "Lene hain", "Dene hain"],
               [[c["name"], c["mobile"], money(max(c["balance"], 0)), money(max(-c["balance"], 0))]
                for c in contacts_with_balance(user)])

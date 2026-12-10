@@ -359,3 +359,15 @@ dialog.card-full .actions{display:flex;gap:8px}dialog.card-full .actions>*{flex:
 .same-buttons{flex-wrap:wrap}
 input[type=date]{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
 .fields>label,.fields>div{min-width:0}
+
+.copy-row .other-card{grid-column:1/-1;display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.copy-row .other-card[hidden]{display:none}
+
+.row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row-actions form{margin:0;display:flex;gap:6px;align-items:center}
+.row-actions form .small,.row-actions>.small,.row-actions>a.small{height:34px;display:inline-flex;align-items:center;gap:4px;padding:0 10px}
+.row-actions form input{height:34px;padding:0 8px;margin:0}
+.row-actions .inline-form{flex-wrap:nowrap}
+.row-actions .inline-form input{width:56px;flex:none;display:inline-block}
+.row-actions .inline-form button,.row-actions form button{flex:none;width:auto;white-space:nowrap}
+td.act{min-width:250px}

@@ -594,32 +594,53 @@ def test_export_page_filters_and_preview(site):
     sheet = load_workbook(io.BytesIO(boss.get("/export.xlsx?cat=mobile&what=orders").content))
     assert sheet.sheetnames == ["Orders"] and sheet["Orders"].max_row == 2
     full = load_workbook(io.BytesIO(boss.get("/export.xlsx?period=yesterday").content))
-    assert full.sheetnames == ["Orders", "Expenses", "Udhaar"] and full["Orders"].max_row == 1
+    assert full.sheetnames == ["Orders", "Expenses", "Bookings", "Udhaar"] and full["Orders"].max_row == 1
 
 
-def test_units_booking_and_gst(site):
+def test_units_gst_and_other_card_per_unit(site):
     login, _ = site
     boss = login("boss")
     form = boss.get("/orders/new").text
-    assert 'name="units"' in form and 'name="booked"' in form and "data-gst" in form
-    # 3 units, each with its own order ID / mobile; two share one mail; booked for a customer, GST on a mobile
-    done = boss.submit("/orders/new", category="mobile", gst="with", model="iPhone 16", amount="70000", order_date="2026-12-10",
-                       units="3", booked="1", customer_name="Mr Sharma", customer_mobile="9999900000",
-                       advance="5000", booked_rate="75000", pay_type="flat", card_id="")
+    assert 'name="units"' in form and "data-gst" in form and "Booked for" not in form
+    post = lambda **extra: boss.post("/orders/new", data={"csrf": boss.csrf, "category": "mobile", "gst": "with", "model": "iPhone 16",
+                                    "amount": "70000", "order_date": "2026-12-10", "pay_type": "flat", **extra},
+                                    headers={"referer": "http://testserver/orders/new"}, follow_redirects=False)
+    done = post(units="3", copy_ref=["A1", "A1", "A2"], copy_mobile=["1", "2", "3"], copy_email=["", "", ""],
+                copy_card=["none", "other", ""], copy_last4=["", "5325", ""], copy_cardref=["", "SBI mine", ""])
     assert "err=" not in done.headers["location"], done.headers["location"]
     rows = db.rows("SELECT * FROM orders WHERE model='iPhone 16' ORDER BY id")
-    assert len(rows) == 3 and all(r["gst"] == "with" and r["customer_name"] == "Mr Sharma" for r in rows)
-    assert rows[0]["advance"] == 500000 and rows[0]["booked_rate"] == 7500000
-    page = boss.get(f"/orders/{rows[0]['id']}").text
-    assert "Mr Sharma" in page and "9999900000" in page
-    assert "Booked for Mr Sharma" in boss.get("/orders?view=ordered").text
-    # per-unit rows
-    boss.client_post = None
-    two = boss.post("/orders/new", data={"csrf": boss.csrf, "category": "laptop", "gst": "without", "model": "Dell", "amount": "40000",
-                                         "order_date": "2026-12-10", "units": "2", "copy_ref": ["A1", "A1"],
-                                         "copy_mobile": ["111", "222"], "copy_email": ["", ""], "copy_card": ["", ""], "pay_type": "flat"},
-                    headers={"referer": "http://testserver/orders/new"}, follow_redirects=False)
-    assert "err=" not in two.headers["location"]
-    dell = db.rows("SELECT order_ref, order_mobile, gst FROM orders WHERE model='Dell' ORDER BY id")
-    assert [(r["order_ref"], r["order_mobile"], r["gst"]) for r in dell] == [("A1", "111", "without"), ("A1", "222", "without")]
+    assert [(r["order_ref"], r["order_mobile"], r["card_last4"], r["card_ref"], r["gst"]) for r in rows] == [
+        ("A1", "1", "", "", "with"), ("A1", "2", "5325", "SBI mine", "with"), ("A2", "3", "", "", "with")]
+    assert rows[1]["card_status"] == "pending" and rows[0]["card_status"] == "na"
+    bad = post(units="2", copy_ref=["", ""], copy_mobile=["", ""], copy_email=["", ""], copy_card=["other", ""],
+               copy_last4=["12", ""], copy_cardref=["", ""])
+    assert "err=" in bad.headers["location"]
     assert "err=" in boss.submit("/orders/new", category="mobile", model="X", amount="1", order_date="2026-12-10", units="0").headers["location"]
+
+
+def test_bookings_tab(site):
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    assert 'href="/bookings"' in boss.get("/more").text
+    done = boss.submit("/bookings/new", category="laptop", gst="with", model="Dell Inspiron", variant="16/512", units="5",
+                       party_name="Mr Verma", party_mobile="9876500000", rate="45000", advance="50000",
+                       booked_date="2026-12-10", expected_date="2026-12-20")
+    assert "err=" not in done.headers["location"], done.headers["location"]
+    bid = db.one("SELECT id FROM bookings")["id"]
+    page = boss.get("/bookings").text
+    assert "Mr Verma" in page and "Dell Inspiron" in page and "0 / 5" in page and "₹2,25,000" in page and "₹1,75,000" in page
+    assert "Mr Verma" not in ravi.get("/bookings").text                       # staff see only their own
+    assert ravi.post(f"/bookings/{bid}/delete", data={"csrf": ravi.csrf}, follow_redirects=False).status_code == 403
+    assert "err=" in boss.submit(f"/bookings/{bid}/receive", count="9").headers["location"]
+    boss.submit(f"/bookings/{bid}/receive", count="2")
+    assert "2 / 5" in boss.get("/bookings").text
+    boss.submit(f"/bookings/{bid}/receive", count="3")
+    assert db.one("SELECT status FROM bookings")["status"] == "received"
+    assert "Mr Verma" in boss.get("/bookings?view=received").text and "Mr Verma" not in boss.get("/bookings").text
+    assert "Mr Verma" not in boss.get("/bookings?view=all&period=yesterday").text      # date filter
+    boss.submit(f"/bookings/{bid}/cancel")
+    assert "Mr Verma" in boss.get("/bookings?view=cancelled").text
+    sheet = load_workbook(io.BytesIO(boss.get("/export.xlsx").content))
+    assert sheet["Bookings"].max_row == 2
+    boss.submit(f"/bookings/{bid}/delete")
+    assert not db.rows("SELECT * FROM bookings")

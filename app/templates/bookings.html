@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block heading %}Bookings{% endblock %}
+{% block actions %}<a class="btn primary desktop-only" href="/bookings/new">{{ ui.icon('plus') }}Add booking</a>{% endblock %}
+{% block body %}
+{% macro actions(b) %}<div class="row-actions">
+  {% if b.status == 'open' %}
+  <form method="post" action="/bookings/{{ b.id }}/receive" class="inline-form" data-nosave>{{ ui.csrf(user) }}
+    <input name="count" type="number" min="1" max="{{ b.units - b.received_units }}" placeholder="{{ b.units - b.received_units }}" aria-label="Units received" style="width:64px">
+    <button class="small primary">Received</button></form>
+  {% endif %}
+  <a class="btn small" href="/bookings/{{ b.id }}/edit">{{ ui.icon('edit') }}Edit</a>
+  {% if b.status == 'cancelled' %}
+  <form method="post" action="/bookings/{{ b.id }}/reopen">{{ ui.csrf(user) }}<button class="small">Reopen</button></form>
+  {% else %}
+  <form method="post" action="/bookings/{{ b.id }}/cancel" data-confirm="Cancel this booking?">{{ ui.csrf(user) }}<button class="small">Cancel</button></form>
+  {% endif %}
+  {% if user.boss %}<form method="post" action="/bookings/{{ b.id }}/delete" data-confirm="Delete this booking for good?">{{ ui.csrf(user) }}<button class="small danger-soft">{{ ui.icon('trash') }}Delete</button></form>{% endif %}
+</div>{% endmacro %}
+<div class="toolbar">
+  <div class="seg">
+  {% for key, label in views %}<a href="/bookings?view={{ key }}{{ '&' ~ period.query if period.query }}" class="{{ 'on' if tab == key }}">{{ label }}</a>{% endfor %}
+  </div>
+  <form method="get" action="/bookings" class="search" data-nosave>
+    <input type="hidden" name="view" value="{{ tab }}">
+    {% for name, value in period.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <input name="q" value="{{ q }}" placeholder="Party, mobile or model…" aria-label="Search"><button>Search</button>
+  </form>
+</div>
+{{ ui.dates(period) }}
+<p class="summary">{% if period.active %}{{ period.label }} · {% endif %}{{ bookings|length }} booking(s) · {{ units }} units{% if pending_units %} · {{ pending_units }} still to come{% endif %} · Total {{ total|inr }} · Advance {{ advance|inr }}</p>
+{% if not bookings %}<div class="rows">{{ ui.empty('No bookings in these dates.' if period.active else 'No bookings yet. Press Add booking.') }}</div>{% else %}
+<div class="table-wrap desktop-only"><table>
+  <thead><tr><th>Item</th><th>Party</th><th class="num">Units</th><th class="num">Total</th><th class="num">Advance</th><th class="num">Balance</th><th>Booked</th><th>Expected</th></tr></thead>
+  <tbody>{% for b in bookings %}
+  <tr>
+    <td><div class="item-cell"><span class="type">{{ ui.type_icon(b.category) }}</span><div><b>{{ b.model }}</b><small>{{ b.variant }} · {{ 'GST' if b.gst == 'with' else 'No GST' }} · {{ b.rate|inr }} each</small>{% if b.note %}<small>{{ b.note }}</small>{% endif %}{% if user.boss %}<small>By {{ b.by_name }}</small>{% endif %}{{ actions(b) }}</div></div></td>
+    <td>{{ b.party_name }}<small>{{ b.party_mobile }}</small></td>
+    <td class="num">{{ b.received_units }} / {{ b.units }}{% if b.status != 'open' %}<small>{{ 'Received' if b.status == 'received' else 'Cancelled' }}</small>{% endif %}</td>
+    <td class="num">{{ b.total|inr }}</td><td class="num">{{ b.advance|inr }}</td>
+    <td class="num {{ 'red' if b.balance > 0 }}">{{ b.balance|inr }}</td>
+    <td>{{ b.booked_date|day }}</td><td>{{ b.expected_date|day }}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+<div class="rows mobile-only">
+{% for b in bookings %}
+<div class="mobile-item">
+  <div class="row">
+    <span class="type">{{ ui.type_icon(b.category) }}</span>
+    <div class="grow"><b>{{ b.model }} {{ b.variant }}</b>
+      <small>{{ b.party_name }} {{ b.party_mobile }}</small>
+      <small>{{ b.received_units }} of {{ b.units }} units · {{ 'GST' if b.gst == 'with' else 'No GST' }}{% if b.status != 'open' %} · {{ b.status|title }}{% endif %}</small>
+      <small>Booked {{ b.booked_date|day }}{% if b.expected_date %} · Expected {{ b.expected_date|day }}{% endif %}</small>
+      {% if user.boss %}<small>By {{ b.by_name }}</small>{% endif %}</div>
+    <div class="end"><b>{{ b.total|inr }}</b><small>Advance {{ b.advance|inr }}</small><span class="chip {{ 'warn' if b.balance > 0 else 'ok' }}">Balance {{ b.balance|inr }}</span></div>
+  </div>
+  {{ actions(b) }}
+</div>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

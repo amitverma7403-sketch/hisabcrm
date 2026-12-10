@@ -26,6 +26,7 @@
     {{ link('/orders?view=stock', 'Catalog', 'box', view == 'stock') }}
     {{ link('/orders?view=sold', 'Sold', 'sold', view == 'sold') }}
     {{ link('/orders?view=cancelled', 'Cancelled', 'cancel', view == 'cancelled') }}
+    {{ link('/bookings', 'Bookings', 'file', p.startswith('/bookings')) }}
     <h6>Money</h6>
     {{ link('/khata', 'Udhaar', 'udhaar', p.startswith('/khata')) }}
     {{ link('/expenses', 'Expenses', 'wallet', p == '/expenses') }}

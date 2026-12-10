@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block heading %}{{ 'Edit booking' if b else 'Add booking' }}{% endblock %}
+{% block body %}
+<form method="post" action="{{ '/bookings/%d/edit' % b.id if b else '/bookings/new' }}" class="form-page">
+  {{ ui.csrf(user) }}
+  <section class="box">
+    <h2>Item booked for the shop</h2>
+    <div class="choice">
+      <label><input type="radio" name="category" value="mobile" {{ 'checked' if cat == 'mobile' }}><span>{{ ui.icon('phone') }}Mobile</span></label>
+      <label><input type="radio" name="category" value="laptop" {{ 'checked' if cat == 'laptop' }}><span>{{ ui.icon('laptop') }}Laptop</span></label>
+      <label><input type="radio" name="category" value="other" {{ 'checked' if cat == 'other' }}><span>{{ ui.icon('box') }}Other</span></label>
+    </div>
+    <div class="fields">
+      <label class="wide-m">Model name *<input name="model" value="{{ b.model if b }}" required></label>
+      <label class="wide-m">Variant<input name="variant" value="{{ b.variant if b }}" placeholder="16 GB / 512 GB"></label>
+      <label>GST
+        <select name="gst" data-gst>
+          {% set with_gst = (b.gst == 'with') if b else true %}
+          <option value="with" {{ 'selected' if with_gst }}>With GST</option>
+          <option value="without" {{ 'selected' if not with_gst }}>Without GST</option>
+        </select></label>
+      <label>Units booked *<input name="units" type="number" inputmode="numeric" min="1" max="1000" value="{{ b.units if b else 1 }}" required></label>
+    </div>
+  </section>
+  <section class="box">
+    <h2>Party and money</h2>
+    <div class="fields">
+      <label>Party name *<input name="party_name" value="{{ b.party_name if b }}" required autocomplete="off"></label>
+      <label>Party mobile<input name="party_mobile" inputmode="tel" value="{{ b.party_mobile if b }}" autocomplete="off"></label>
+      <label>Rate per unit ₹ *<input name="rate" inputmode="decimal" value="{{ b.rate|rupees if b }}" required></label>
+      <label>Advance already paid ₹ <small>(total)</small><input name="advance" inputmode="decimal" value="{{ b.advance|rupees if b and b.advance }}" placeholder="0"></label>
+      <label class="wide-m">Booked date *<input type="date" name="booked_date" value="{{ b.booked_date if b else today }}" required></label>
+      <label class="wide-m">Expected delivery<input type="date" name="expected_date" value="{{ b.expected_date if b }}"></label>
+      <label class="full">Note<input name="note" value="{{ b.note if b }}"></label>
+    </div>
+  </section>
+  <div class="save-bar"><button class="primary">Save booking</button></div>
+</form>
+{% endblock %}
