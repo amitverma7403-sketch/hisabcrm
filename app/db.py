@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 
 
 NEW_COLUMNS = [("cards", "expiry", "TEXT"), ("cards", "cvv_enc", "BLOB"), ("cards", "credit_limit", "INTEGER"), ("expenses", "created_at", "TEXT"),
-               ("activity", "order_id", "INTEGER")]
+               ("activity", "order_id", "INTEGER"), ("orders", "customer_name", "TEXT"), ("orders", "customer_mobile", "TEXT"),
+               ("orders", "advance", "INTEGER"), ("orders", "booked_rate", "INTEGER")]
 
 
 def db_path():

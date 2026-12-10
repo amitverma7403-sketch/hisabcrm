@@ -16,7 +16,9 @@
     <dl>
       {% if o.serial %}<dt>{{ serial_label }}</dt><dd><span class="mono">{{ o.serial }}</span> <button type="button" class="small" data-copy="{{ o.serial }}">Copy</button></dd>{% endif %}
       {% if o.serial2 %}<dt>IMEI 2</dt><dd><span class="mono">{{ o.serial2 }}</span> <button type="button" class="small" data-copy="{{ o.serial2 }}">Copy</button></dd>{% endif %}
-      <dt>Category</dt><dd>{{ o.category|title }}{% if o.category == 'laptop' %} · {{ 'With GST' if o.gst == 'with' else 'Without GST' }}{% endif %}</dd>
+      <dt>Category</dt><dd>{{ o.category|title }}{% if o.gst %} · {{ 'With GST' if o.gst == 'with' else 'Without GST' }}{% endif %}</dd>
+      {% if o.customer_name %}<dt>Booked for</dt><dd><b>{{ o.customer_name }}</b> {{ o.customer_mobile }}{% if o.customer_mobile %} <button type="button" class="small" data-copy="{{ o.customer_mobile }}">Copy</button>{% endif %}</dd>
+      <dt>Booking</dt><dd>Rate {{ (o.booked_rate or 0)|inr }} · advance {{ (o.advance or 0)|inr }}{% if o.booked_rate %} · balance {{ (o.booked_rate - (o.advance or 0))|inr }}{% endif %}</dd>{% endif %}
       <dt>Amount</dt><dd>{{ o.amount|inr }}</dd>
       <dt>Order date</dt><dd>{{ o.order_date|day }}</dd>
       <dt>Bought from</dt><dd>{{ o.platform or '-' }} {{ o.order_ref }}</dd>
@@ -84,12 +86,12 @@
       {{ ui.panel('Sell this item', 'sold') }}
       <form method="post" action="/orders/{{ o.id }}/sold" enctype="multipart/form-data">
         {{ ui.csrf(user) }}
-        <label>Customer / shopkeeper name *<input name="buyer" list="buyers" required></label>
-        <label>Mobile no<input name="buyer_mobile" inputmode="tel"></label>
+        <label>Customer / shopkeeper name *<input name="buyer" list="buyers" value="{{ o.customer_name or '' }}" required></label>
+        <label>Mobile no<input name="buyer_mobile" inputmode="tel" value="{{ o.customer_mobile or '' }}"></label>
         <label>Buyer is<select name="buyer_kind"><option value="customer">Customer</option><option value="shopkeeper">Shopkeeper</option></select></label>
         <div class="fields">
-          <label>Selling rate ₹ *<input name="price" inputmode="decimal" required></label>
-          <label>Received now ₹<input name="received" inputmode="decimal" placeholder="Blank = full"></label>
+          <label>Selling rate ₹ *<input name="price" inputmode="decimal" value="{{ o.booked_rate|rupees if o.booked_rate }}" required></label>
+          <label>Received ₹ {{ "(advance counted)" if o.advance }}<input name="received" inputmode="decimal" value="{{ o.advance|rupees if o.advance }}" placeholder="Blank = full"></label>
         </div>
         <label>Sold date<input type="date" name="sold_date" value="{{ today }}"></label>
         {% if o.gst == 'with' and not bills %}<label class="red">GST item: bill photo or PDF *<input type="file" name="bill" accept="image/*,application/pdf" multiple required></label>{% endif %}

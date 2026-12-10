@@ -31,6 +31,7 @@ document.addEventListener("click", (event) => {
 
 // show fields only when needed, e.g. data-show="pay_type=emi"
 function refresh() {
+  document.querySelectorAll("form").forEach(unitRows);
   document.querySelectorAll("[data-show]").forEach((el) => {
     const [name, value] = el.dataset.show.split("=");
     const field = el.closest("form").elements[name];
@@ -38,6 +39,47 @@ function refresh() {
   });
 }
 document.addEventListener("change", refresh);
+
+// several units in one go: one row of order ID / mobile / mail / card for every unit
+function unitRows(form) {
+  const box = form && form.querySelector("[data-units-box]");
+  if (!box || !form.elements.units) return;
+  const wanted = Math.min(Math.max(parseInt(form.elements.units.value, 10) || 1, 1), 50);
+  const list = box.querySelector("[data-copies]");
+  while (wanted > 1 && list.children.length < wanted) {
+    const row = box.querySelector("template").content.firstElementChild.cloneNode(true);
+    row.querySelector("legend").textContent = `Unit ${list.children.length + 1}`;
+    list.appendChild(row);
+  }
+  [...list.children].forEach((row, i) => {
+    const off = wanted <= 1 || i >= wanted;
+    row.hidden = row.disabled = off;
+    row.style.display = off ? "none" : "";
+  });
+  box.hidden = wanted <= 1;
+  // with several units the single Order ID / mobile / mail boxes are replaced by the rows
+  form.querySelectorAll("[data-single]").forEach((el) => {
+    el.hidden = wanted > 1;
+    el.querySelectorAll("input").forEach((input) => (input.disabled = wanted > 1));
+  });
+}
+document.addEventListener("input", (event) => {
+  if (event.target.matches("[name=units]")) unitRows(event.target.form);
+});
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-same]");
+  if (!button) return;
+  const rows = [...button.closest("[data-units-box]").querySelectorAll(".copy-row")].filter((row) => !row.disabled);
+  const names = button.dataset.same === "all" ? ["copy_ref", "copy_mobile", "copy_email", "copy_card"] : [button.dataset.same];
+  names.forEach((name) => rows.slice(1).forEach((row) => (row.querySelector(`[name=${name}]`).value = rows[0].querySelector(`[name=${name}]`).value)));
+});
+
+// GST starts as With GST for laptops and Without GST for everything else, until you change it yourself
+document.addEventListener("change", (event) => {
+  const gst = event.target.form && event.target.form.querySelector("[data-gst]");
+  if (event.target === gst) gst.dataset.touched = "1";
+  else if (gst && event.target.name === "category" && !gst.dataset.touched) gst.value = event.target.value === "laptop" ? "with" : "without";
+});
 
 // search box on the udhaar list
 document.addEventListener("input", (event) => {

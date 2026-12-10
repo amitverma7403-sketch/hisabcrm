@@ -595,3 +595,31 @@ def test_export_page_filters_and_preview(site):
     assert sheet.sheetnames == ["Orders"] and sheet["Orders"].max_row == 2
     full = load_workbook(io.BytesIO(boss.get("/export.xlsx?period=yesterday").content))
     assert full.sheetnames == ["Orders", "Expenses", "Udhaar"] and full["Orders"].max_row == 1
+
+
+def test_units_booking_and_gst(site):
+    login, _ = site
+    boss = login("boss")
+    form = boss.get("/orders/new").text
+    assert 'name="units"' in form and 'name="booked"' in form and "data-gst" in form
+    # 3 units, each with its own order ID / mobile; two share one mail; booked for a customer, GST on a mobile
+    done = boss.submit("/orders/new", category="mobile", gst="with", model="iPhone 16", amount="70000", order_date="2026-12-10",
+                       units="3", booked="1", customer_name="Mr Sharma", customer_mobile="9999900000",
+                       advance="5000", booked_rate="75000", pay_type="flat", card_id="")
+    assert "err=" not in done.headers["location"], done.headers["location"]
+    rows = db.rows("SELECT * FROM orders WHERE model='iPhone 16' ORDER BY id")
+    assert len(rows) == 3 and all(r["gst"] == "with" and r["customer_name"] == "Mr Sharma" for r in rows)
+    assert rows[0]["advance"] == 500000 and rows[0]["booked_rate"] == 7500000
+    page = boss.get(f"/orders/{rows[0]['id']}").text
+    assert "Mr Sharma" in page and "9999900000" in page
+    assert "Booked for Mr Sharma" in boss.get("/orders?view=ordered").text
+    # per-unit rows
+    boss.client_post = None
+    two = boss.post("/orders/new", data={"csrf": boss.csrf, "category": "laptop", "gst": "without", "model": "Dell", "amount": "40000",
+                                         "order_date": "2026-12-10", "units": "2", "copy_ref": ["A1", "A1"],
+                                         "copy_mobile": ["111", "222"], "copy_email": ["", ""], "copy_card": ["", ""], "pay_type": "flat"},
+                    headers={"referer": "http://testserver/orders/new"}, follow_redirects=False)
+    assert "err=" not in two.headers["location"]
+    dell = db.rows("SELECT order_ref, order_mobile, gst FROM orders WHERE model='Dell' ORDER BY id")
+    assert [(r["order_ref"], r["order_mobile"], r["gst"]) for r in dell] == [("A1", "111", "without"), ("A1", "222", "without")]
+    assert "err=" in boss.submit("/orders/new", category="mobile", model="X", amount="1", order_date="2026-12-10", units="0").headers["location"]

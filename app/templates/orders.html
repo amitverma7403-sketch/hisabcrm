@@ -63,7 +63,7 @@
   <tr data-href="/orders/{{ o.id }}">
     {% if pick %}<td class="tick"><input type="checkbox" name="id" value="{{ o.id }}" form="bulk" data-pick aria-label="Select {{ o.model }}"></td>{% endif %}
     <td><div class="item-cell"><span class="type">{{ ui.type_icon(o.category) }}</span>
-      <div><a href="/orders/{{ o.id }}">{{ o.model }}</a><small>{{ o.variant }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}</small>{% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}{{ actions(o) }}</div></div></td>
+      <div><a href="/orders/{{ o.id }}">{{ o.model }}</a><small>{{ o.variant }}{% if o.gst %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}</small>{% if o.customer_name %}<small><span class="chip warn">Booked for {{ o.customer_name }}</span></small>{% endif %}{% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}{{ actions(o) }}</div></div></td>
     <td>{{ o.platform or '-' }}<small>{{ o.order_ref }}</small></td>
     <td>{% if o.card_last4 %}{{ o.card_ref }}<small class="mono">•••• {{ o.card_last4 }}</small>{% if o.card_status == 'pending' %}<span class="chip warn">Unpaid</span>{% endif %}{% else %}<span class="muted">No card</span>{% endif %}</td>
     {% if view in ['stock','sold'] %}<td class="mono">{{ o.serial }}</td>{% endif %}
@@ -85,8 +85,9 @@
   <span class="type">{{ ui.type_icon(o.category) }}</span>
   <div class="grow">
     <b>{{ o.model }} {{ o.variant }}</b>
-    <small>{{ o.platform or '-' }}{% if o.category == 'laptop' %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}{% if o.card_last4 %} · {{ o.card_ref }} •{{ o.card_last4 }}{% endif %}</small>
+    <small>{{ o.platform or '-' }}{% if o.gst %} · {{ 'GST' if o.gst == 'with' else 'No GST' }}{% endif %}{% if o.card_last4 %} · {{ o.card_ref }} •{{ o.card_last4 }}{% endif %}</small>
     {% if o.serial %}<small class="mono">{{ o.serial }}</small>{% endif %}
+    {% if o.customer_name %}<small><span class="chip warn">Booked for {{ o.customer_name }}</span></small>{% endif %}
     {% if view == 'sold' %}<small>To {{ o.buyer }}</small>{% endif %}
     {% if user.boss %}<small>By {{ o.added_by }}</small>{% endif %}
   </div>

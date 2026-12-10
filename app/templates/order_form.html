@@ -14,11 +14,27 @@
     <div class="fields">
       <label class="wide-m">Model name *<input name="model" value="{{ o.model if o }}" list="models" required></label>
       <label class="wide-m">Variant<input name="variant" value="{{ o.variant if o }}" placeholder="8/256 GB Black"></label>
-      <label class="wide-m" data-show="category=laptop">GST
-        <select name="gst">
-          <option value="with" {{ 'selected' if o and o.gst == 'with' }}>With GST</option>
-          <option value="without" {{ 'selected' if o and o.gst == 'without' }}>Without GST</option>
+      <label>GST
+        <select name="gst" data-gst>
+          {% set with_gst = (o.gst == 'with') if o else (cat == 'laptop') %}
+          <option value="with" {{ 'selected' if with_gst }}>With GST</option>
+          <option value="without" {{ 'selected' if not with_gst }}>Without GST</option>
         </select></label>
+      {% if not o %}<label>Units (how many)<input name="units" type="number" inputmode="numeric" min="1" max="50" value="1"></label>{% endif %}
+    </div>
+  </section>
+
+  <section class="box">
+    <h2>Who is it for?</h2>
+    <div class="choice">
+      <label><input type="radio" name="booked" value="" {{ 'checked' if not (o and o.customer_name) }}><span>My own stock</span></label>
+      <label><input type="radio" name="booked" value="1" {{ 'checked' if o and o.customer_name }}><span>Booked for a customer</span></label>
+    </div>
+    <div class="fields" data-show="booked=1">
+      <label>Customer name *<input name="customer_name" value="{{ o.customer_name if o }}" autocomplete="off"></label>
+      <label>Customer mobile<input name="customer_mobile" inputmode="tel" value="{{ o.customer_mobile if o }}" autocomplete="off"></label>
+      <label>Advance received ₹ <small>(each unit)</small><input name="advance" inputmode="decimal" value="{{ o.advance|rupees if o and o.advance }}" placeholder="0"></label>
+      <label>Rate agreed ₹ <small>(each unit)</small><input name="booked_rate" inputmode="decimal" value="{{ o.booked_rate|rupees if o and o.booked_rate }}"></label>
     </div>
   </section>
 
@@ -26,21 +42,46 @@
     <h2>Purchase</h2>
     <div class="fields">
       <label>Amount ₹ *<input name="amount" inputmode="decimal" value="{{ o.amount|rupees if o }}" required></label>
-      <label>Order date *<input type="date" name="order_date" value="{{ o.order_date if o else today }}" required></label>
+      <label class="wide-m">Order date *<input type="date" name="order_date" value="{{ o.order_date if o else today }}" required></label>
       <label>Bought from
         <select name="platform">
           <option value="">Select</option>
           {% for p in platforms %}<option {{ 'selected' if o and o.platform == p }}>{{ p }}</option>{% endfor %}
           <option value="__other__">Other (type name)</option>
         </select></label>
-      <label>Order ID<input name="order_ref" value="{{ o.order_ref if o }}"></label>
+      <label data-single>Order ID<input name="order_ref" value="{{ o.order_ref if o }}"></label>
       <label class="full" data-show="platform=__other__">Site / shop name<input name="platform_other" placeholder="Reliance Digital, local shop…"></label>
-      <label>Mobile no. used for order<input name="order_mobile" inputmode="tel" value="{{ o.order_mobile if o }}" list="mobiles"></label>
-      <label>Mail ID used<input name="order_email" type="email" value="{{ o.order_email if o }}" list="emails" autocapitalize="none"></label>
+      <label data-single>Mobile no. used for order<input name="order_mobile" inputmode="tel" value="{{ o.order_mobile if o }}" list="mobiles"></label>
+      <label data-single>Mail ID used<input name="order_email" type="email" value="{{ o.order_email if o }}" list="emails" autocapitalize="none"></label>
       <label class="wide-m">Delivery date (expected)<input type="date" name="expected_date" value="{{ o.expected_date if o }}"></label>
       <label class="wide-m">Note<input name="notes" value="{{ o.notes if o }}"></label>
     </div>
   </section>
+
+  {% if not o %}
+  <section class="box" data-units-box hidden>
+    <h2>Each unit</h2>
+    <small>Order ID, mobile and mail ID for every unit. Press a button to copy the first unit to all. Card "as picked below" uses the card you choose in Payment.</small>
+    <div class="chips same-buttons">
+      <button type="button" data-same="copy_ref">Same order ID</button>
+      <button type="button" data-same="copy_mobile">Same mobile</button>
+      <button type="button" data-same="copy_email">Same mail</button>
+      <button type="button" data-same="copy_card">Same card</button>
+      <button type="button" data-same="all" class="primary">All same as unit 1</button>
+    </div>
+    <div data-copies></div>
+    <template>
+      <fieldset class="copy-row">
+        <legend></legend>
+        <input name="copy_ref" placeholder="Order ID" aria-label="Order ID" autocomplete="off">
+        <input name="copy_mobile" placeholder="Mobile no" aria-label="Mobile no" inputmode="tel" autocomplete="off">
+        <input name="copy_email" placeholder="Mail ID" aria-label="Mail ID" inputmode="email" autocapitalize="none" autocomplete="off">
+        <select name="copy_card" aria-label="Card"><option value="">Card as picked below</option><option value="none">No card</option>
+          {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}</select>
+      </fieldset>
+    </template>
+  </section>
+  {% endif %}
 
   <section class="box">
     <h2>Payment</h2>
