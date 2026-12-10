@@ -360,7 +360,7 @@ dialog.card-full .actions{display:flex;gap:8px}dialog.card-full .actions>*{flex:
 input[type=date]{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
 .fields>label,.fields>div{min-width:0}
 
-.copy-row .other-card{grid-column:1/-1;display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.copy-row .other-card{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .copy-row .other-card[hidden]{display:none}
 
 .row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}

@@ -64,7 +64,7 @@
         <input name="copy_email" placeholder="Mail ID" aria-label="Mail ID" inputmode="email" autocapitalize="none" autocomplete="off">
         <select name="copy_card" aria-label="Card"><option value="">Card as picked below</option><option value="none">No card</option>
           {% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}
-          <option value="other">Other card (type details)</option></select>
+          <option value="other">Other card</option></select>
         <span class="other-card" hidden>
           <input name="copy_last4" placeholder="Last 4 digits" aria-label="Last 4 digits" inputmode="numeric" maxlength="4" autocomplete="off">
           <input name="copy_cardref" placeholder="Card name, like Amit SBI" aria-label="Card name" autocomplete="off">
