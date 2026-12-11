@@ -28,7 +28,7 @@
     <h2>Purchase</h2>
     <div class="fields">
       <label>Amount ₹ *<input name="amount" inputmode="decimal" value="{{ o.amount|rupees if o }}" required></label>
-      <label class="wide-m">Order date *<input type="date" name="order_date" value="{{ o.order_date if o else today }}" required></label>
+      <label>Order date *<input type="date" name="order_date" value="{{ o.order_date if o else today }}" required></label>
       <label>Bought from
         <select name="platform">
           <option value="">Select</option>
@@ -39,7 +39,7 @@
       <label class="full" data-show="platform=__other__">Site / shop name<input name="platform_other" placeholder="Reliance Digital, local shop…"></label>
       <label data-single>Mobile no. used for order<input name="order_mobile" inputmode="tel" value="{{ o.order_mobile if o }}" list="mobiles"></label>
       <label data-single>Mail ID used<input name="order_email" type="email" value="{{ o.order_email if o }}" list="emails" autocapitalize="none"></label>
-      <label class="wide-m">Delivery date (expected)<input type="date" name="expected_date" value="{{ o.expected_date if o }}"></label>
+      <label>Delivery date (expected)<input type="date" name="expected_date" value="{{ o.expected_date if o }}"></label>
       <label class="wide-m">Note<input name="notes" value="{{ o.notes if o }}"></label>
     </div>
   </section>

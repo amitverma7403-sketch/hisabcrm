@@ -301,8 +301,13 @@ input[type=file]{padding:8px;max-width:100%}
   .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0 0;z-index:10;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
   .tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--mut);font-size:11.5px;font-weight:600;padding:3px 0}
   .tabbar a.on{color:var(--acc)}
-  .tabbar a.plus span{width:50px;height:50px;border-radius:16px;background:var(--acc);color:var(--accfg);display:grid;place-items:center;margin-top:-24px;box-shadow:0 6px 16px color-mix(in oklab,var(--acc) 40%,transparent)}
-  .tabbar a.plus svg{width:26px;height:26px;stroke-width:2.4}
+  .tabbar a svg{width:24px;height:24px;transition:transform .12s}
+  .tabbar a:active svg,.tabbar a:active .plus-icon{transform:scale(.86)}
+  .tabbar a.plus{color:var(--acc)}
+  .tabbar a.plus span{width:44px;height:24px;border-radius:10px;background:var(--acc);color:var(--accfg);display:grid;place-items:center;margin:0;transition:transform .12s}
+  .tabbar a.plus:active span{transform:scale(.86)}
+  .tabbar a.plus:active svg{transform:none}
+  .tabbar a.plus svg{width:18px;height:18px;stroke-width:2.8}
   input,select,button,.btn{min-height:46px}.small{min-height:32px}.icon-btn{min-height:38px}
   label input,label select{font-size:16px}
   .cols,.cols.wide-left,.cols.form-left{grid-template-columns:minmax(0,1fr);gap:0}
@@ -371,3 +376,8 @@ input[type=date]{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
 .row-actions .inline-form input{width:56px;flex:none;display:inline-block}
 .row-actions .inline-form button,.row-actions form button{flex:none;width:auto;white-space:nowrap}
 td.act{min-width:250px}
+
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;text-align:left;overflow:hidden;line-height:normal}
+input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}
+input[type=date]::-webkit-datetime-edit{padding:0;min-width:0}
+input[type=date]::-webkit-calendar-picker-indicator{margin:0}

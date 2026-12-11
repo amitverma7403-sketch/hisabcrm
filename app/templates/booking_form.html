@@ -29,8 +29,8 @@
       <label>Party mobile<input name="party_mobile" inputmode="tel" value="{{ b.party_mobile if b }}" autocomplete="off"></label>
       <label>Rate per unit ₹ *<input name="rate" inputmode="decimal" value="{{ b.rate|rupees if b }}" required></label>
       <label>Advance already paid ₹ <small>(total)</small><input name="advance" inputmode="decimal" value="{{ b.advance|rupees if b and b.advance }}" placeholder="0"></label>
-      <label class="wide-m">Booked date *<input type="date" name="booked_date" value="{{ b.booked_date if b else today }}" required></label>
-      <label class="wide-m">Expected delivery<input type="date" name="expected_date" value="{{ b.expected_date if b }}"></label>
+      <label>Booked date *<input type="date" name="booked_date" value="{{ b.booked_date if b else today }}" required></label>
+      <label>Expected delivery<input type="date" name="expected_date" value="{{ b.expected_date if b }}"></label>
       <label class="full">Note<input name="note" value="{{ b.note if b }}"></label>
     </div>
   </section>
