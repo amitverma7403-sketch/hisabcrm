@@ -624,7 +624,7 @@ def test_bookings_tab(site):
     assert 'href="/bookings"' in boss.get("/more").text
     done = boss.submit("/bookings/new", category="laptop", gst="with", model="Dell Inspiron", variant="16/512", units="5",
                        party_name="Mr Verma", party_mobile="9876500000", rate="45000", advance="50000",
-                       booked_date="2026-12-10", expected_date="2026-12-20")
+                       booked_date=util.today(), expected_date="2026-12-20")
     assert "err=" not in done.headers["location"], done.headers["location"]
     bid = db.one("SELECT id FROM bookings")["id"]
     page = boss.get("/bookings").text
@@ -637,7 +637,7 @@ def test_bookings_tab(site):
     boss.submit(f"/bookings/{bid}/receive", count="3")
     assert db.one("SELECT status FROM bookings")["status"] == "received"
     assert "Mr Verma" in boss.get("/bookings?view=received").text and "Mr Verma" not in boss.get("/bookings").text
-    assert "Mr Verma" not in boss.get("/bookings?view=all&period=yesterday").text      # date filter
+    assert "Mr Verma" not in boss.get("/bookings?view=all&period=tomorrow").text      # date filter
     boss.submit(f"/bookings/{bid}/cancel")
     assert "Mr Verma" in boss.get("/bookings?view=cancelled").text
     sheet = load_workbook(io.BytesIO(boss.get("/export.xlsx").content))
