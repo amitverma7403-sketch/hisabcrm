@@ -60,6 +60,7 @@
 {% endmacro %}
 
 {% macro dates(period) %}
+{% if period.cutoff %}<p class="note">Free plan shows the last 90 days (from {{ period.cutoff|day }}). Older records are kept safely. <a href="/billing">Upgrade</a> to see all.</p>{% endif %}
 <div class="dates">
   <div class="chips">
     {% for key, label, link in period.chips %}<a href="{{ link }}" class="{{ 'on' if period.key == key }}">{{ label }}</a>{% endfor %}

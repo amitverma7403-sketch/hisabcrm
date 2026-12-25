@@ -162,6 +162,9 @@ def statement_dates(query):
 def statement(request: Request, contact_id: int, user=Depends(current_user)):
     contact = get_contact(contact_id, user)
     start, end = statement_dates(request.query_params)
+    cutoff = teams.history_cutoff(download=True)
+    if cutoff:  # free plan: the PDF covers the last 90 days; the opening balance still counts older entries
+        start = max(start, cutoff)
     where, args = ("1=1", []) if user["boss"] else ("k.created_by=?", [user["id"]])
     before = db.one(f"SELECT {BALANCE} AS balance FROM khata k WHERE k.contact_id=? AND k.entry_date < ? AND {where}",
                     contact_id, start, *args)["balance"]

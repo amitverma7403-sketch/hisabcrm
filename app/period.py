@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
+from . import teams
 from .util import now
 
 CHOICES = [("all", "All"), ("today", "Today"), ("yesterday", "Yesterday"), ("tomorrow", "Tomorrow"),
@@ -16,7 +17,7 @@ def valid(text) -> str:
 
 
 class Period:
-    def __init__(self, request, default="all"):
+    def __init__(self, request, default="all", download=False):
         query = request.query_params
         self.path = request.url.path
         self.default = default
@@ -37,6 +38,10 @@ class Period:
             first, last = valid(query.get("from")), valid(query.get("to"))
             first, last = first or last or today.isoformat(), last or first or today.isoformat()
             self.start, self.end = min(first, last), max(first, last)
+        # free plan: only the last 90 days can be seen (Pro sees everything)
+        self.cutoff = teams.history_cutoff(download)
+        if self.cutoff:
+            self.start = max(self.start, self.cutoff)
 
     @property
     def active(self) -> bool:

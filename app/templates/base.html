@@ -50,7 +50,7 @@
 </aside>
 <div class="shell">
   {% if user.viewing %}<form class="viewbar" method="post" action="/admin/exit" data-nosave>{{ ui.csrf(user) }}<span>Admin view: you are inside another team</span><button>Exit</button></form>{% endif %}
-  {% if plan and not plan.owner and user.boss and not user.viewing %}<a class="planbar {{ 'warn' if plan.expired }}" href="/billing">{% if plan.paid %}Pro until {{ plan.until|day }}{% elif plan.expired %}Pro ended {{ plan.until|day }}. Download only where over the free limit. <b>Renew</b>{% else %}Free plan. <b>Upgrade to Pro</b> for unlimited Udhaar and credit cards{% endif %}</a>{% endif %}
+  {% if plan and not plan.owner and user.boss and not user.viewing %}<a class="planbar {{ 'warn' if plan.expired }}" href="/billing">{% if plan.paid %}Pro until {{ plan.until|day }}{% elif plan.expired %}Pro ended {{ plan.until|day }}. Free limits apply now. <b>Renew</b>{% else %}Free plan: {{ quota.used }} of {{ quota.limit }} orders used, renews {{ quota.renews|day }}. <b>Upgrade to Pro</b>{% endif %}</a>{% endif %}
   <header class="top">
     {% if p.count('/') > 1 %}<button type="button" class="icon-btn back" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>{% endif %}
     <a class="logo" href="/"><img src="/static/icon.svg" alt="Home"><span>Hisab</span></a>

@@ -727,15 +727,99 @@ def test_free_plan_limits_and_expiry(site):
     assert "Renew" in shop.get("/billing").text
 
 
-def test_order_limit_when_switched_on(site, monkeypatch):
+def test_free_order_quota_renews_every_30_days(site):
+    from datetime import timedelta
+    from app import teams
     shop = signed_up(site)
-    monkeypatch.setenv("FREE_ORDERS_PER_MONTH", "2")
-    add_order(shop, model="One")
-    add_order(shop, model="Two")
-    third = shop.submit("/orders/new", category="mobile", model="Three", amount="1000", order_date=util.today(),
+    slug = [t["slug"] for t in teams.all_teams()][0]
+    for n in range(19):
+        add_order(shop, model=f"M{n}")
+    add_order(shop, model="Twentieth")                               # the 20th is fine
+    with config.using(slug):
+        first = db.one("SELECT MAX(id) v FROM orders")["v"]
+    over = shop.submit("/orders/new", category="mobile", model="TwentyOne", amount="1000", order_date=util.today(),
+                       pay_type="flat", platform="Amazon")
+    assert "/billing" in over.headers["location"] and "20+orders" in over.headers["location"]
+    assert "20 of 20" in shop.get("/").text
+    # deleting an order does not give the allowance back, duplicating counts too
+    with config.using(slug):
+        db.run("DELETE FROM orders WHERE id=?", first)
+    again = shop.submit("/orders/new", category="mobile", model="TwentyOne", amount="1000", order_date=util.today(),
                         pay_type="flat", platform="Amazon")
-    assert "/billing" in third.headers["location"]
-    assert "Three" not in shop.get("/orders?view=ordered").text
+    assert "/billing" in again.headers["location"]
+    with config.using(slug):
+        keep = db.one("SELECT id FROM orders ORDER BY id LIMIT 1")["id"]
+    assert "/billing" in shop.submit(f"/orders/{keep}/duplicate", copies="2").headers["location"]
+    # 30 days later the allowance is new again, for this user only
+    with config.using("main"):
+        old = (date.today() - timedelta(days=31)).isoformat() + "T10:00:00+05:30"
+        db.run("UPDATE teams SET created_at=? WHERE slug=?", old, slug)
+    assert "0 of 20" in shop.get("/").text
+    assert "err=" not in shop.submit(f"/orders/{keep}/duplicate", copies="2").headers["location"]
+    assert "2 of 20" in shop.get("/").text
+    # Pro has no limit
+    teams.extend(slug)
+    for n in range(25):
+        add_order(shop, model=f"Pro{n}")
+
+
+def test_free_plan_sees_only_90_days_and_pro_sees_all(site):
+    from datetime import timedelta
+    from app import teams
+    shop = signed_up(site)
+    slug = [t["slug"] for t in teams.all_teams()][0]
+    old = (date.today() - timedelta(days=120)).isoformat()
+    recent = (date.today() - timedelta(days=10)).isoformat()
+    def new_order(model):
+        add_order(shop, model=model)
+        with config.using(slug):
+            return db.one("SELECT MAX(id) v FROM orders")["v"]
+    sold_old, sold_new, pending_old = new_order("OldSold"), new_order("NewSold"), new_order("OldPending")
+    with config.using(slug):
+        db.run("UPDATE orders SET status='delivered', sold_date=?, sold_price=1, delivered_date=?, order_date=? WHERE id=?", old, old, old, sold_old)
+        db.run("UPDATE orders SET status='delivered', sold_date=?, sold_price=1, delivered_date=?, order_date=? WHERE id=?", recent, recent, recent, sold_new)
+        db.run("UPDATE orders SET order_date=? WHERE id=?", old, pending_old)
+        db.run("INSERT INTO expenses(name, amount, spent_date, created_by) VALUES('OldTea',100,?,1)", old)
+        db.run("INSERT INTO contacts(name, mobile, kind, permanent, created_by) VALUES('Raju','','other',0,1)")
+        raju = db.one("SELECT id FROM contacts WHERE name='Raju'")["id"]
+        db.run("INSERT INTO khata(contact_id, kind, amount, entry_date, created_by) VALUES(?, 'lene', 70000, ?, 1)", raju, old)
+        db.run("INSERT INTO khata(contact_id, kind, amount, entry_date, created_by) VALUES(?, 'lene', 5000, ?, 1)", raju, recent)
+    sold = shop.get("/orders?view=sold").text
+    assert "NewSold" in sold and "OldSold" not in sold and "Free plan shows the last 90 days" in sold
+    assert "OldPending" in shop.get("/orders?view=ordered").text            # open work is never hidden
+    assert shop.get("/expenses?period=all").text.count("OldTea") == 1     # only in the name suggestions, not in the list
+    contact = shop.get(f"/khata/{raju}").text
+    assert "₹750" in contact                                              # the balance still counts the old entry
+    assert "₹700" not in contact and "₹50" in contact                    # but the old entry row is hidden
+    xl = load_workbook(io.BytesIO(shop.get("/export.xlsx").content))
+    assert [r[3] for r in xl["Orders"].iter_rows(min_row=2, values_only=True)].count("OldSold") == 0
+    assert shop.get("/backup.db", follow_redirects=False).headers["location"].startswith("/billing")   # free: no full backup
+    # Pro sees everything again
+    teams.extend(slug)
+    assert "OldSold" in shop.get("/orders?view=sold").text and shop.get("/expenses?period=all").text.count("OldTea") > 1
+    assert shop.get("/backup.db").status_code == 200
+    # Pro ended: the app shows 90 days again but Excel and backup give everything
+    with config.using("main"):
+        db.run("UPDATE teams SET plan_until='2020-01-01' WHERE slug=?", slug)
+    assert "OldSold" not in shop.get("/orders?view=sold").text
+    xl = load_workbook(io.BytesIO(shop.get("/export.xlsx").content))
+    assert [r[3] for r in xl["Orders"].iter_rows(min_row=2, values_only=True)].count("OldSold") == 1
+    assert shop.get("/backup.db").status_code == 200
+
+
+def test_team_members_only_for_paid(site):
+    from app import teams
+    shop = signed_up(site)
+    slug = [t["slug"] for t in teams.all_teams()][0]
+    assert "Pro feature" in shop.get("/team").text
+    blocked = shop.submit("/team", name="Staff", username="staff1", password="staffpass1")
+    assert "/billing" in blocked.headers["location"]
+    with config.using(slug):
+        assert not db.one("SELECT 1 FROM users WHERE username='staff1'")
+    teams.extend(slug)
+    assert "err=" not in shop.submit("/team", name="Staff", username="staff1", password="staffpass1").headers["location"]
+    with config.using(slug):
+        assert db.one("SELECT 1 FROM users WHERE username='staff1'")
 
 
 def test_razorpay_payment_adds_30_days(site, monkeypatch):

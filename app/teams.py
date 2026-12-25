@@ -11,6 +11,9 @@ FREE_UDHAAR = 5          # people in Udhaar on the free plan
 PRICE = 9900             # paise, before GST
 GST_PERCENT = 18
 PLAN_DAYS = 30
+FREE_ORDERS = 20         # new orders on the free plan in every 30 days
+FREE_CYCLE_DAYS = 30
+FREE_HISTORY_DAYS = 90   # the free plan shows only the last 90 days
 COMPLIMENTARY = "2099-12-31"  # teams the owner creates himself never pay
 
 
@@ -56,19 +59,47 @@ def check_udhaar_entry():
                            "You can still download everything.")
 
 
-def order_limit() -> int:
-    value = config.env("FREE_ORDERS_PER_MONTH", "0")
-    return int(value) if value.isdecimal() else 0
+def history_cutoff(download: bool = False) -> str:
+    """Oldest date a free user can see ('' = everything). Pro sees all. After Pro ends, Excel/backup still give everything."""
+    status = plan()
+    if status["paid"] or (download and status["expired"]):
+        return ""
+    return (date.fromisoformat(today()) - timedelta(days=FREE_HISTORY_DAYS)).isoformat()
+
+
+def _cycle_start() -> str:
+    """The free order allowance renews every 30 days, counted from the day the shop was made."""
+    team = get(config.team())
+    made = date.fromisoformat((team["created_at"] if team else today())[:10])
+    return (made + timedelta(days=((date.fromisoformat(today()) - made).days // FREE_CYCLE_DAYS) * FREE_CYCLE_DAYS)).isoformat()
+
+
+def quota() -> dict:
+    """Free plan orders used in this 30-day cycle. Deleting an order does not give the quota back."""
+    start = _cycle_start()
+    saved = db.one("SELECT value FROM meta WHERE key='quota_start'")
+    used = db.one("SELECT value FROM meta WHERE key='quota_used'")
+    count = int(used["value"]) if saved and saved["value"] == start and used else 0
+    renews = (date.fromisoformat(start) + timedelta(days=FREE_CYCLE_DAYS)).isoformat()
+    return {"used": count, "limit": FREE_ORDERS, "left": max(FREE_ORDERS - count, 0), "renews": renews, "start": start}
 
 
 def check_new_orders(adding: int = 1):
-    limit = order_limit()
-    if not limit or plan()["paid"]:
+    if plan()["paid"]:
         return
-    used = db.one("SELECT COUNT(*) n FROM orders WHERE order_date>=?", today()[:8] + "01")["n"]
-    if used + adding > limit:
-        raise PlanRequired(f"Free plan allows {limit} orders a month ({used} used). Upgrade to add more. "
-                           "You can still download everything.")
+    q = quota()
+    if q["used"] + adding > FREE_ORDERS:
+        raise PlanRequired(f"Free plan allows {FREE_ORDERS} orders in 30 days ({q['used']} used). "
+                           f"It renews on {q['renews']}. Upgrade to add more.")
+
+
+def count_new_orders(con, adding: int = 1):
+    """Writes the new total in the same transaction that saves the orders."""
+    if plan()["paid"]:
+        return
+    q = quota()
+    con.execute("INSERT OR REPLACE INTO meta VALUES('quota_start', ?)", (q["start"],))
+    con.execute("INSERT OR REPLACE INTO meta VALUES('quota_used', ?)", (str(q["used"] + adding),))
 
 
 def extend(slug: str, days: int = PLAN_DAYS) -> str:

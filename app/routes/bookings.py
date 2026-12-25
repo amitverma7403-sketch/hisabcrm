@@ -44,7 +44,8 @@ def listing(request: Request, view: str = "open", q: str = "", user=Depends(curr
     view = view if view in dict(VIEWS) else "open"
     period = Period(request)
     sql, args = ("SELECT b.*, u.name AS by_name FROM bookings b JOIN users u ON u.id=b.created_by "
-                 "WHERE b.booked_date BETWEEN ? AND ?"), [period.start, period.end]
+                 "WHERE (b.booked_date BETWEEN ? AND ?" + (" OR b.status='open')" if period.cutoff and not period.active else ")")), \
+        [period.start, period.end]  # open bookings always show, they are still pending
     if view != "all":
         sql += " AND b.status=?"
         args.append(view)

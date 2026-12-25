@@ -82,6 +82,9 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
         column = "order_date" if by == "order" else DATE_COLUMN[view][0]
         sql += f" AND o.{column} BETWEEN ? AND ?"
         args += [period.start, period.end]
+    elif view in ("sold", "cancelled") and period.cutoff:  # free plan: history shows the last 90 days
+        sql += f" AND o.{DATE_COLUMN[view][0]} >= ?"
+        args.append(period.cutoff)
     found = db.rows(f"{sql} ORDER BY {sort} DESC, o.id DESC", *args)
     return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q, gst=gst,
                 cards=card_choices(), period=period, by=by, date_name=DATE_COLUMN[view][1],
@@ -202,6 +205,7 @@ async def create(request: Request, user=Depends(current_user)):
     teams.check_new_orders(int(units))
     data.update(created_by=user["id"], created_at=today() + "T00:00:00")
     with db.connect() as con:
+        teams.count_new_orders(con, int(units))
         insert_units(con, user, data, form, int(units))
     return go("/orders?view=ordered", "Order saved" if units == "1" else f"{units} orders saved")
 
@@ -346,7 +350,9 @@ async def duplicate(request: Request, order_id: int, user=Depends(current_user))
     own_fields = {"order_ref": "copy_ref", "order_mobile": "copy_mobile", "order_email": "copy_email"}
     typed = {field: [str(v).strip()[:200] for v in form.getlist(name)] for field, name in own_fields.items()}
     row_cards = [str(v) for v in form.getlist("copy_card")]
+    teams.check_new_orders(int(copies))
     with db.connect() as con:
+        teams.count_new_orders(con, int(copies))
         for i in range(int(copies)):
             row = dict(data)
             for field, values in typed.items():

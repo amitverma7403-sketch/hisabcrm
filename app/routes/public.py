@@ -37,7 +37,8 @@ def razorpay_ready() -> bool:
 
 
 def landing(request: Request):
-    return page(request, "landing.html", user=None, google=google_ready(), price=teams.price(), free=teams.FREE_UDHAAR)
+    return page(request, "landing.html", user=None, google=google_ready(), price=teams.price(), free=teams.FREE_UDHAAR,
+                orders=teams.FREE_ORDERS, history=teams.FREE_HISTORY_DAYS)
 
 
 @router.get("/privacy")
@@ -140,7 +141,7 @@ def billing_page(request: Request, user=Depends(boss_user)):
     with config.using("main"):
         paid = db.rows("SELECT * FROM payments WHERE slug=? AND status='paid' ORDER BY paid_at DESC LIMIT 12", slug)
     return page(request, "billing.html", price=teams.price(), free=teams.FREE_UDHAAR, payments=paid,
-                ready=razorpay_ready(), order_limit=teams.order_limit())
+                ready=razorpay_ready(), orders=teams.FREE_ORDERS, history=teams.FREE_HISTORY_DAYS)
 
 
 def razorpay_order(amount: int, receipt: str, notes: dict) -> dict:

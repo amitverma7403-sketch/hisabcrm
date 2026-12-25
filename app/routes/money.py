@@ -179,7 +179,7 @@ CATEGORIES = {"": "All", "mobile": "Mobiles", "laptop": "Laptops", "other": "Oth
 
 
 def export_choice(request):
-    period = Period(request)
+    period = Period(request, download=True)
     cat = request.query_params.get("cat", "")
     cat = cat if cat in CATEGORIES else ""
     what = "orders" if request.query_params.get("what") == "orders" else "all"
@@ -235,6 +235,8 @@ def export(request: Request, user=Depends(boss_user)):
 
 @router.get("/backup.db")
 def backup(user=Depends(boss_user)):
+    if teams.history_cutoff(download=True):
+        raise teams.PlanRequired("Full backup is for Pro. Free plan can download the last 90 days as Excel.")
     note(user, "Downloaded backup")
     path = jobs.make_backup()
     return FileResponse(path, filename=path.name, media_type="application/octet-stream")

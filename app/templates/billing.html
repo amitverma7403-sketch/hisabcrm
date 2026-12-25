@@ -9,7 +9,8 @@
   <div class="box-head"><div><h2>Your plan</h2>
     <small>{% if plan.paid %}Pro until {{ plan.until|day }}{% elif plan.expired %}Pro ended on {{ plan.until|day }}{% else %}Free{% endif %}</small></div>
     <span class="chip {{ 'ok' if plan.paid else ('bad' if plan.expired else '') }}">{{ plan.label }}</span></div>
-  {% if plan.expired %}<p>Your data is safe and you can download everything. New entries are blocked only where you are over the free limit.</p>{% endif %}
+  {% if plan.expired %}<p>Your data is safe. You can download everything with Excel and Backup. In the app you see the last 90 days, and free limits apply to new entries.</p>{% endif %}
+  {% if quota %}<p>Orders in this 30 days: <b>{{ quota.used }} of {{ quota.limit }}</b>. The allowance renews on {{ quota.renews|day }}.</p>{% endif %}
 </section>
 <section class="box pro-box">
   <h2>Hisab Pro</h2>
@@ -18,7 +19,7 @@
     <dt>GST {{ price.percent }}%</dt><dd>{{ price.gst|inr }}</dd>
     <dt><b>You pay</b></dt><dd><b>{{ price.total|inr }}</b></dd>
   </dl>
-  <ul class="ticks"><li>Unlimited people in Udhaar (free: {{ free }})</li><li>Credit cards with due reminders on Telegram</li>{% if order_limit %}<li>No limit on orders (free: {{ order_limit }} a month)</li>{% endif %}</ul>
+  <ul class="ticks"><li>Unlimited orders (free: {{ orders }} in 30 days)</li><li>See all your history (free: last {{ history }} days)</li><li>Team members who add orders for you</li><li>Unlimited people in Udhaar (free: {{ free }})</li><li>Credit cards with due reminders on Telegram</li><li>Full backup download</li></ul>
   {% if ready %}
   <button class="primary block" data-pay data-order="/billing/order" data-verify="/billing/verify" data-csrf="{{ user.csrf }}">{{ 'Renew' if plan.paid or plan.expired else 'Upgrade' }} for {{ price.total|inr }}</button>
   <p class="note" data-pay-note></p>

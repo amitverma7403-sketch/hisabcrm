@@ -2,14 +2,15 @@
 {% block heading %}Team members{% endblock %}
 {% block body %}
 <div class="cols form-left">
-  <form method="post" action="/team" class="box">
+  {% if not can_add %}<div class="box"><h2>Add member</h2><p>Adding team members is a Pro feature. Staff you add can add orders and see only their own entries.</p><a class="btn primary block" href="/billing">See Pro</a></div>
+  {% else %}<form method="post" action="/team" class="box">
     {{ ui.csrf(user) }}
     <h2>Add member</h2>
     <label>Name *<input name="name" required></label>
     <label>Username *<input name="username" autocapitalize="none" required></label>
     <label>Password *<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
     <button class="primary block">Add member</button>
-  </form>
+  </form>{% endif %}
   <div>
     {% for m in members %}
     <div class="box {{ 'off' if not m.active }}">

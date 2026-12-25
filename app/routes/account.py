@@ -113,11 +113,13 @@ async def save_email(request: Request, user=Depends(current_user)):
 
 @router.get("/team")
 def team(request: Request, user=Depends(boss_user)):
-    return page(request, "team.html", members=db.rows("SELECT * FROM users ORDER BY role, name"))
+    return page(request, "team.html", members=db.rows("SELECT * FROM users ORDER BY role, name"),
+                can_add=teams.plan()["paid"])
 
 
 @router.post("/team", dependencies=[Depends(check_csrf)])
 async def add_member(request: Request, user=Depends(boss_user)):
+    teams.need_paid("Adding team members")
     form = await request.form()
     username = need(form, "username", "Username")
     name = need(form, "name", "Name")

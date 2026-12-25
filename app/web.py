@@ -20,6 +20,8 @@ def page(request: Request, name: str, **context):
     context["err"] = request.query_params.get("err", "")
     context.setdefault("today", util.today())
     context.setdefault("plan", teams.plan() if context.get("user") else None)
+    plan = context["plan"]
+    context.setdefault("quota", teams.quota() if plan and plan["free"] and not plan["owner"] else None)
     return templates.TemplateResponse(request, name, context)
 
 

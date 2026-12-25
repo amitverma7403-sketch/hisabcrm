@@ -30,13 +30,13 @@
   <h2>Simple price</h2>
   <div class="plans">
     <div class="box"><h3>Free</h3><div class="amount">{{ 0|inr }}</div><small>for always</small>
-      <ul><li>Orders, stock, sold and profit</li><li>Up to {{ free }} people in Udhaar</li><li>Bookings, bills, Excel download</li><li>Team members</li></ul>
+      <ul><li>{{ orders }} orders in every 30 days</li><li>Stock, sold and profit</li><li>See the last {{ history }} days</li><li>Up to {{ free }} people in Udhaar</li><li>Bookings, bills, Excel download</li></ul>
       <a class="btn block" href="/signup">Start free</a></div>
     <div class="box pro"><h3>Pro</h3><div class="amount">{{ price.base|inr }} <small>+ {{ price.percent }}% GST a month</small></div><small>{{ price.total|inr }} per month in total</small>
-      <ul><li>Everything in Free</li><li>Unlimited people in Udhaar</li><li>Credit cards with due reminders</li><li>No limits on adding</li></ul>
+      <ul><li>Everything in Free</li><li>Unlimited orders</li><li>All your history, no 90 day limit</li><li>Team members for your staff</li><li>Unlimited people in Udhaar</li><li>Credit cards with due reminders</li><li>Full backup download</li></ul>
       <a class="btn primary block" href="/signup">Start free, upgrade anytime</a></div>
   </div>
-  <p class="note">If Pro ends, your data stays safe and you can always download it. You can add new entries again when you renew, or while you are inside the free limits.</p>
+  <p class="note">The free order allowance renews every 30 days. If Pro ends, your data stays safe and you can download everything. New entries follow the free limits until you renew.</p>
 </section>
 <footer class="land-foot"><span>Hisab CRM</span><a href="/privacy">Privacy Policy</a><a href="/terms">Terms and disclaimer</a><a href="/login">Log in</a></footer>
 </div>
