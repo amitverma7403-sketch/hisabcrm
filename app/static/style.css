@@ -131,7 +131,7 @@ td a{color:var(--text);font-weight:600}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:end}
 .fields.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .fields .full{grid-column:1/-1}
-.choice{display:flex;gap:8px;margin-bottom:14px}.choice label{flex:1;margin:0;max-width:200px}
+.choice{display:flex;gap:8px;margin-bottom:14px}.choice label{flex:1;margin:0}
 .choice input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;min-height:0;margin:0}
 .choice span{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px;font-weight:600;font-size:14px;color:var(--text);cursor:pointer}
 .choice input:checked+span{border-color:var(--acc);background:var(--tint);color:var(--acc)}
@@ -185,7 +185,7 @@ details[open]>summary.btn{margin-bottom:16px}
 .label{font-size:12.5px;font-weight:500;color:var(--mut);margin-bottom:6px}
 
 /* card picker */
-.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:14px}
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:14px}
 .picks label{margin:0;position:relative}
 .picks input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;min-height:0;margin:0}
 .picks span{display:block;height:100%;border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--text);font-size:14px;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
