@@ -663,3 +663,12 @@ def test_udhaar_pdf_and_delete_person(site):
     assert "err=" in boss.submit(f"/khata/{cash}/delete").headers["location"]
     assert "err=" not in boss.submit(f"/khata/{cid}/delete").headers["location"]
     assert not db.one("SELECT 1 FROM contacts WHERE id=?", cid) and not db.rows("SELECT 1 FROM khata WHERE contact_id=?", cid)
+
+
+def test_contact_entry_keeps_note(site):
+    login, _ = site
+    boss = login("boss")
+    boss.submit("/khata/contact", name="Mohan", mobile="", amount="100", entry="lene")
+    cid = db.one("SELECT id FROM contacts WHERE name='Mohan'")["id"]
+    boss.submit(f"/khata/{cid}/entry", kind="lene", amount="250", note="phone advance")
+    assert "phone advance" in boss.get(f"/khata/{cid}").text and 'name="note"' in boss.get(f"/khata/{cid}").text

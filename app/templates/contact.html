@@ -1,13 +1,12 @@
 {% extends "base.html" %}
 {% block heading %}{{ c.name }}{% endblock %}
 {% block body %}
-{{ ui.dates(period) }}
 <div class="stats">
   {{ ui.stat('Mujhe lene hain' if c.balance > 0 else 'Mujhe dene hain' if c.balance < 0 else 'Hisab clear', c.balance|abs|inr, 'udhaar', cls='green' if c.balance > 0 else 'red' if c.balance < 0 else '', wide=true) }}
 </div>
 <div class="contact-bar">
   {% if c.mobile %}<a class="btn" href="tel:{{ c.mobile }}">{{ ui.icon('phone') }}{{ c.mobile }}</a><button type="button" data-copy="{{ c.mobile }}">Copy</button>{% endif %}
-  <button type="button" class="primary" data-show-dialog="pdf-box">{{ ui.icon('download') }}PDF statement</button>
+  <button type="button" class="primary push-right" data-show-dialog="pdf-box">{{ ui.icon('download') }}PDF statement</button>
 </div>
 <dialog id="pdf-box" class="card-full">
   <form method="get" action="/khata/{{ c.id }}/statement.pdf" data-nosave>
@@ -24,34 +23,32 @@
     <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Download PDF</button></div>
   </form>
 </dialog>
-<div class="cols form-left">
-  <div>
-    <form method="post" action="/khata/{{ c.id }}/entry" class="box">
-      {{ ui.csrf(user) }}
-      <label>Entry type<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
-      <div class="fields">
-        <label>Amount ₹ *<input name="amount" inputmode="decimal" required></label>
-        <label>Date<input type="date" name="entry_date" value="{{ today }}"></label>
-      </div>
-      <button class="primary block">Add entry</button>
-    </form>
+<form method="post" action="/khata/{{ c.id }}/entry" class="box" data-nosave>
+  {{ ui.csrf(user) }}
+  <h2>Add entry</h2>
+  <label>Entry type<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+  <div class="fields">
+    <label>Amount ₹ *<input name="amount" inputmode="decimal" required autocomplete="off"></label>
+    <label>Date<input type="date" name="entry_date" value="{{ today }}"></label>
+    <label class="full">Note<input name="note" placeholder="Optional, like phone advance" autocomplete="off"></label>
   </div>
-  <div>
-    <div class="rows">
-    {% for e in entries %}
-    <div class="row">
-      <div class="grow"><b>{{ kinds[e.kind] }}</b><small>{{ e.entry_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
-      <b class="{{ 'green' if sign[e.kind] > 0 else 'red' }}">{{ e.amount|inr }}</b>
-      {% if user.boss %}<form method="post" action="/khata/entry/{{ e.id }}/delete" data-confirm="Delete this entry?">{{ ui.csrf(user) }}<button class="small danger">Delete</button></form>{% endif %}
-    </div>
-    {% else %}{{ ui.empty('No entries.', 'udhaar') }}{% endfor %}
-    </div>
-    <div class="contact-bar">
-    <form method="post" action="/khata/{{ c.id }}/permanent">{{ ui.csrf(user) }}
-      <button>{{ 'Remove from permanent members' if c.permanent else 'Make permanent member' }}</button></form>
-    {% if user.boss and c.created_by != 0 %}<form method="post" action="/khata/{{ c.id }}/delete" data-confirm="Delete {{ c.name }} and all udhaar entries of this person? This cannot be undone.">{{ ui.csrf(user) }}
-      <button class="danger-soft">{{ ui.icon('trash') }}Delete person</button></form>{% endif %}
-    </div>
-  </div>
+  <button class="primary block">Add entry</button>
+</form>
+
+{{ ui.dates(period) }}
+<div class="rows">
+{% for e in entries %}
+<div class="row">
+  <div class="grow"><b>{{ kinds[e.kind] }}</b><small>{{ e.entry_date|day }} · {{ e.by_name }}</small>{% if e.note %}<small>{{ e.note }}</small>{% endif %}</div>
+  <b class="{{ 'green' if sign[e.kind] > 0 else 'red' }}">{{ e.amount|inr }}</b>
+  {% if user.boss %}<form method="post" action="/khata/entry/{{ e.id }}/delete" data-confirm="Delete this entry?">{{ ui.csrf(user) }}<button class="small danger">Delete</button></form>{% endif %}
+</div>
+{% else %}{{ ui.empty('No entries.', 'udhaar') }}{% endfor %}
+</div>
+<div class="contact-bar" style="margin-top:14px">
+  <form method="post" action="/khata/{{ c.id }}/permanent">{{ ui.csrf(user) }}
+    <button>{{ 'Remove from permanent members' if c.permanent else 'Make permanent member' }}</button></form>
+  {% if user.boss and c.created_by != 0 %}<form method="post" action="/khata/{{ c.id }}/delete" data-confirm="Delete {{ c.name }} and all udhaar entries of this person? This cannot be undone.">{{ ui.csrf(user) }}
+    <button class="danger-soft">{{ ui.icon('trash') }}Delete person</button></form>{% endif %}
 </div>
 {% endblock %}
