@@ -6,10 +6,11 @@ from fastapi.responses import Response
 from .. import db, export
 from ..period import Period, valid
 from ..security import Forbidden, boss_user, check_csrf, current_user
-from ..util import FormError, clean, inr, iso_date, log, need, note, now, paise, today
+from ..util import FormError, file_stamp, clean, inr, iso_date, log, need, note, now, paise, today
 from ..web import go, page
 
 router = APIRouter()
+ENTRY_CHOICES = {"lene": "Add (+)", "dene": "Minus (−)"}
 KINDS = {"lene": "Mujhe lene hain", "dene": "Mujhe dene hain", "mila": "Paise mile", "diya": "Paise diye"}
 # positive balance = they have to pay me
 SIGN = {"lene": 1, "mila": -1, "dene": -1, "diya": 1}
@@ -92,7 +93,7 @@ def detail(request: Request, contact_id: int, user=Depends(current_user)):
     entries = db.rows(f"SELECT k.*, u.name AS by_name FROM khata k JOIN users u ON u.id=k.created_by "
                       f"WHERE k.contact_id=? AND k.entry_date BETWEEN ? AND ? AND {where} "
                       f"ORDER BY k.entry_date DESC, k.id DESC", contact_id, period.start, period.end, *args)
-    return page(request, "contact.html", c=contact, entries=entries, kinds=KINDS, sign=SIGN, period=period)
+    return page(request, "contact.html", c=contact, entries=entries, kinds=KINDS, sign=SIGN, period=period, choices=ENTRY_CHOICES)
 
 
 @router.post("/khata/{contact_id}/entry", dependencies=[Depends(check_csrf)])
@@ -163,8 +164,8 @@ def statement(request: Request, contact_id: int, user=Depends(current_user)):
                       f"ORDER BY k.entry_date, k.id", contact_id, start, end, *args)
     pdf = export.statement_pdf(contact, entries, before, start, end, SIGN, KINDS)
     note(user, f"Downloaded PDF statement of {contact['name']}")
-    name = "".join(ch if ch.isalnum() else "-" for ch in contact["name"]).strip("-") or "person"
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}-{today()}.pdf"'})
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{file_stamp(contact["name"])}.pdf"'})
 
 
 @router.post("/khata/{contact_id}/delete", dependencies=[Depends(check_csrf)])

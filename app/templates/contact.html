@@ -26,7 +26,11 @@
 <form method="post" action="/khata/{{ c.id }}/entry" class="box" data-nosave>
   {{ ui.csrf(user) }}
   <h2>Add entry</h2>
-  <label>Entry type<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+  <div class="choice entry-kind">
+    <label><input type="radio" name="kind" value="lene" checked><span>+ Add</span></label>
+    <label><input type="radio" name="kind" value="dene"><span>− Minus</span></label>
+  </div>
+  <small>Add: they owe me more. Minus: I owe more, or they paid me.</small>
   <div class="fields">
     <label>Amount ₹ *<input name="amount" inputmode="decimal" required autocomplete="off"></label>
     <label>Date<input type="date" name="entry_date" value="{{ today }}"></label>

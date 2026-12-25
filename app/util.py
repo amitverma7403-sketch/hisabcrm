@@ -154,3 +154,9 @@ def changes(old, new: dict, labels: dict) -> str:
 
 def profit(order) -> int:
     return (order["sold_price"] or 0) - order["amount"] - (order["commission"] or 0)
+
+
+def file_stamp(name: str, middle: str = "") -> str:
+    """File name like rishabh-crm-25-12-26 (who, then the date as day-month-year)."""
+    safe = "".join(ch if ch.isalnum() else "-" for ch in str(name).lower()).strip("-") or "hisab"
+    return "-".join(part for part in (safe, middle, now().strftime("%d-%m-%y")) if part)

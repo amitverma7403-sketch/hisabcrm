@@ -9,13 +9,13 @@ from fastapi.responses import FileResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from .. import bot, config, db, jobs, sheets, telegram
+from .. import bot, config, db, jobs, telegram
 from ..export import HEADER, order_rows
 from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
-from ..util import (FormError, active_due, clean, inr, iso_date, log, need, note, next_due, now, paise, profit, today)
+from ..util import (FormError, file_stamp, active_due, clean, inr, iso_date, log, need, note, next_due, now, paise, profit, today)
 from ..web import go, page
-from .khata import contacts_with_balance
+from .khata import KINDS, contacts_with_balance
 from .orders import SELECT, own
 
 router = APIRouter()
@@ -218,6 +218,11 @@ def export(request: Request, user=Depends(boss_user)):
                 b["expected_date"], b["status"], b["by_name"]] for b in db.rows(
                   "SELECT b.*, u.name by_name FROM bookings b JOIN users u ON u.id=b.created_by "
                   "WHERE booked_date BETWEEN ? AND ? ORDER BY booked_date", period.start, period.end)])
+        sheet(book, "Udhaar entries", ["Date", "Person", "Mobile", "Type", "Amount", "Note", "Added by"],
+              [[e["entry_date"], e["name"], e["mobile"], KINDS[e["kind"]], money(e["amount"]), e["note"], e["by_name"]] for e in db.rows(
+                  "SELECT k.*, c.name, c.mobile, u.name by_name FROM khata k JOIN contacts c ON c.id=k.contact_id "
+                  "JOIN users u ON u.id=k.created_by WHERE k.entry_date BETWEEN ? AND ? ORDER BY k.entry_date, k.id",
+                  period.start, period.end)])
         sheet(book, "Udhaar", ["Name", "Mobile", "Lene hain", "Dene hain"],
               [[c["name"], c["mobile"], money(max(c["balance"], 0)), money(max(-c["balance"], 0))]
                for c in contacts_with_balance(user)])
@@ -225,16 +230,7 @@ def export(request: Request, user=Depends(boss_user)):
     book.save(buffer)
     return Response(buffer.getvalue(),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": f'attachment; filename="hisab-{today()}.xlsx"'})
-
-
-@router.post("/sheet/sync", dependencies=[Depends(check_csrf)])
-def sheet_sync(user=Depends(boss_user)):
-    problem = sheets.sync_now(force=True)
-    if problem:
-        raise FormError(problem)
-    note(user, "Synced the Google Sheet")
-    return go("/more", "Google Sheet updated")
+                    headers={"Content-Disposition": f'attachment; filename="{file_stamp(user['username'], 'crm')}.xlsx"'})
 
 
 @router.get("/backup.db")

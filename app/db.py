@@ -82,9 +82,6 @@ def connect(watch=True):
         raise
     finally:
         con.close()
-    if changed and watch:
-        from . import sheets  # live Google Sheet follows every change (does nothing when not set up)
-        sheets.touch()
 
 
 def init():

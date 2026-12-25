@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from .. import bills, db, sheets, telegram
+from .. import bills, db, telegram
 from ..period import Period
 from ..security import boss_user, check_csrf, current_user, Forbidden
 from ..util import FormError, changes, clean, note, inr, iso_date, log, need, nice_date, paise, profit, today
@@ -80,7 +80,7 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
         args += [period.start, period.end]
     found = db.rows(f"{sql} ORDER BY {sort} DESC, o.id DESC", *args)
     return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q,
-                cards=card_choices(), period=period, by=by, sheet=sheets.status() if user["boss"] else None, date_name=DATE_COLUMN[view][1],
+                cards=card_choices(), period=period, by=by, date_name=DATE_COLUMN[view][1],
                 total=sum(o["amount"] for o in found),
                 total_profit=sum(profit(o) for o in found) if view == "sold" else 0)
 

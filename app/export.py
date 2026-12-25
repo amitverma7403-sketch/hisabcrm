@@ -1,4 +1,4 @@
-"""Rows of the Orders sheet, used by the Excel download and the live Google Sheet."""
+"""Rows of the Orders sheet, used by the Excel download."""
 from . import db
 from .util import today, profit
 

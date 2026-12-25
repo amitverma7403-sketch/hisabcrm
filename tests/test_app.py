@@ -409,49 +409,6 @@ def test_cash_and_inline_udhaar(site):
     assert boss.post("/khata/principal", data={"csrf": boss.csrf}).status_code in (404, 405)
 
 
-def test_live_google_sheet(site, monkeypatch, tmp_path):
-    from app import sheets
-    login, _ = site
-    boss, ravi = login("boss"), login("ravi")
-    sent = []
-
-    def fake(method, path, body=None):
-        sent.append((method, path, body))
-        return {"sheets": [{"properties": {"title": "Sheet1"}}]} if method == "GET" else {}
-
-    key = tmp_path / "key.json"
-    key.write_text("{}")
-    monkeypatch.setenv("GOOGLE_SHEET_ID", "https://docs.google.com/spreadsheets/d/abc123XYZ/edit")
-    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_FILE", str(key))
-    monkeypatch.setattr(sheets, "_api", fake)
-    monkeypatch.setattr(sheets, "_last", "")
-    assert sheets.sheet_id() == "abc123XYZ" and sheets.enabled()
-
-    add_order(boss, model="SheetPhone", order_ref="SH-1")
-    assert sheets.sync_now() == ""
-    methods = [(m, p.split("?")[0]) for m, p, _ in sent]
-    assert ("POST", ":batchUpdate") in methods and ("POST", "/values/Orders:clear") in methods
-    values = next(b for m, p, b in sent if m == "PUT")["values"]
-    assert values[0][0] == "Order date" and values[1][3] == "SheetPhone" and "1234" not in str(values)
-    count = len(sent)
-    assert sheets.sync_now() == "" and len(sent) == count  # nothing changed: nothing sent
-
-    order = db.one("SELECT id FROM orders")["id"]
-    boss.submit(f"/orders/{order}/delete")
-    assert sheets.sync_now() == ""
-    assert [row[3] for row in next(b for m, p, b in reversed(sent) if m == "PUT")["values"][1:]] == []
-
-    assert "Open Google Sheet" in boss.get("/more").text
-    assert boss.submit("/sheet/sync").status_code in (302, 303)
-    assert ravi.submit("/sheet/sync").status_code == 403
-    assert "Google Sheet" not in ravi.get("/more").text
-
-    def broken(*a, **k):
-        raise RuntimeError("Google said: no access")
-    monkeypatch.setattr(sheets, "_api", broken)
-    assert "no access" in boss.submit("/sheet/sync").headers["location"].replace("+", " ")
-
-
 def test_telegram_connect_without_chat_id_and_commands(site, monkeypatch):
     from app import bot
     login, sent = site
@@ -594,7 +551,7 @@ def test_export_page_filters_and_preview(site):
     sheet = load_workbook(io.BytesIO(boss.get("/export.xlsx?cat=mobile&what=orders").content))
     assert sheet.sheetnames == ["Orders"] and sheet["Orders"].max_row == 2
     full = load_workbook(io.BytesIO(boss.get("/export.xlsx?period=yesterday").content))
-    assert full.sheetnames == ["Orders", "Expenses", "Bookings", "Udhaar"] and full["Orders"].max_row == 1
+    assert full.sheetnames == ["Orders", "Expenses", "Bookings", "Udhaar entries", "Udhaar"] and full["Orders"].max_row == 1
 
 
 def test_units_gst_and_other_card_per_unit(site):
@@ -672,3 +629,16 @@ def test_contact_entry_keeps_note(site):
     cid = db.one("SELECT id FROM contacts WHERE name='Mohan'")["id"]
     boss.submit(f"/khata/{cid}/entry", kind="lene", amount="250", note="phone advance")
     assert "phone advance" in boss.get(f"/khata/{cid}").text and 'name="note"' in boss.get(f"/khata/{cid}").text
+
+
+def test_file_names_and_add_minus_choice(site):
+    login, _ = site
+    boss = login("boss")
+    stamp = util.now().strftime("%d-%m-%y")
+    assert f'filename="boss-crm-{stamp}.xlsx"' in boss.get("/export.xlsx").headers["content-disposition"]
+    boss.submit("/khata/contact", name="Sunil Kumar", mobile="", amount="100", entry="lene")
+    cid = db.one("SELECT id FROM contacts WHERE name='Sunil Kumar'")["id"]
+    assert f'filename="sunil-kumar-{stamp}.pdf"' in boss.get(f"/khata/{cid}/statement.pdf").headers["content-disposition"]
+    page = boss.get(f"/khata/{cid}").text
+    assert 'value="lene"' in page and 'value="dene"' in page and 'value="mila"' not in page and 'value="diya"' not in page
+    assert "Google Sheet" not in boss.get("/more").text and "Download all hisab" in boss.get("/more").text
