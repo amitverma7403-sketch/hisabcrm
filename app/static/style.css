@@ -381,3 +381,23 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100
 input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}
 input[type=date]::-webkit-datetime-edit{padding:0;min-width:0}
 input[type=date]::-webkit-calendar-picker-indicator{margin:0}
+
+.contact-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;align-items:center}
+.contact-bar form{margin:0}
+dialog.card-full h2{margin:0 0 12px}
+dialog.card-full label{display:block;margin-bottom:10px}
+
+.back{display:none;padding:0;width:38px;flex:none}.back svg{width:20px;height:20px}
+.add-person>summary{cursor:pointer;font-weight:700;display:flex;align-items:center;gap:8px;list-style:none;color:var(--acc)}
+.add-person>summary::-webkit-details-marker{display:none}
+.add-person[open]>summary{margin-bottom:12px}
+@media (max-width:899px){
+  .back{display:inline-flex;align-items:center;justify-content:center}
+  .back+.logo{display:none}
+  .dates .chips{flex-wrap:wrap;overflow:visible}
+  .chips a{padding:8px 14px}
+  .save-bar{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom));padding:10px 0;background:linear-gradient(to top,var(--bg) 70%,transparent);z-index:4}
+  .row-actions .small,.actions .small{min-height:40px}
+  .u-form .sign{width:52px;min-height:48px}
+  .u-form input[name=amount]{width:110px}
+}

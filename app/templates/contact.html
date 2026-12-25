@@ -5,7 +5,25 @@
 <div class="stats">
   {{ ui.stat('Mujhe lene hain' if c.balance > 0 else 'Mujhe dene hain' if c.balance < 0 else 'Hisab clear', c.balance|abs|inr, 'udhaar', cls='green' if c.balance > 0 else 'red' if c.balance < 0 else '', wide=true) }}
 </div>
-{% if c.mobile %}<p><a href="tel:{{ c.mobile }}">{{ c.mobile }}</a> <button type="button" class="small" data-copy="{{ c.mobile }}">Copy</button></p>{% endif %}
+<div class="contact-bar">
+  {% if c.mobile %}<a class="btn" href="tel:{{ c.mobile }}">{{ ui.icon('phone') }}{{ c.mobile }}</a><button type="button" data-copy="{{ c.mobile }}">Copy</button>{% endif %}
+  <button type="button" class="primary" data-show-dialog="pdf-box">{{ ui.icon('download') }}PDF statement</button>
+</div>
+<dialog id="pdf-box" class="card-full">
+  <form method="get" action="/khata/{{ c.id }}/statement.pdf" data-nosave>
+    <h2>Download PDF of {{ c.name }}</h2>
+    <label>Which dates?
+      <select name="range" data-range>
+        <option value="all">All dates</option><option value="month">This month</option>
+        <option value="lastmonth">Last month</option><option value="custom">Choose dates</option>
+      </select></label>
+    <div class="fields" data-range-dates hidden>
+      <label>From<input type="date" name="from" value="{{ today }}"></label>
+      <label>To<input type="date" name="to" value="{{ today }}"></label>
+    </div>
+    <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Download PDF</button></div>
+  </form>
+</dialog>
 <div class="cols form-left">
   <div>
     <form method="post" action="/khata/{{ c.id }}/entry" class="box">
@@ -28,8 +46,12 @@
     </div>
     {% else %}{{ ui.empty('No entries.', 'udhaar') }}{% endfor %}
     </div>
+    <div class="contact-bar">
     <form method="post" action="/khata/{{ c.id }}/permanent">{{ ui.csrf(user) }}
       <button>{{ 'Remove from permanent members' if c.permanent else 'Make permanent member' }}</button></form>
+    {% if user.boss and c.created_by != 0 %}<form method="post" action="/khata/{{ c.id }}/delete" data-confirm="Delete {{ c.name }} and all udhaar entries of this person? This cannot be undone.">{{ ui.csrf(user) }}
+      <button class="danger-soft">{{ ui.icon('trash') }}Delete person</button></form>{% endif %}
+    </div>
   </div>
 </div>
 {% endblock %}

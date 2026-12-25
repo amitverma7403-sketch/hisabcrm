@@ -50,6 +50,7 @@
 <div class="shell">
   {% if user.viewing %}<form class="viewbar" method="post" action="/admin/exit" data-nosave>{{ ui.csrf(user) }}<span>Admin view: you are inside another team</span><button>Exit</button></form>{% endif %}
   <header class="top">
+    {% if p.count('/') > 1 %}<button type="button" class="icon-btn back" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>{% endif %}
     <a class="logo" href="/"><img src="/static/icon.svg" alt="Home"><span>Hisab</span></a>
     <h1>{% block heading %}{% endblock %}</h1>
     {% block actions %}{% endblock %}

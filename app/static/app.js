@@ -84,6 +84,18 @@ document.addEventListener("change", (event) => {
   if (event.target.matches("[name=copy_card]")) otherCard(event.target.closest(".copy-row"));
 });
 
+// back arrow in the header of inner pages (phone)
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-back]")) return;
+  if (history.length > 1) history.back(); else location.href = "/";
+});
+
+// Download PDF box: custom dates only when "Choose dates" is picked
+document.addEventListener("change", (event) => {
+  if (!event.target.matches("[data-range]")) return;
+  event.target.form.querySelector("[data-range-dates]").hidden = event.target.value !== "custom";
+});
+
 // GST starts as With GST for laptops and Without GST for everything else, until you change it yourself
 document.addEventListener("change", (event) => {
   const gst = event.target.form && event.target.form.querySelector("[data-gst]");

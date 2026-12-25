@@ -644,3 +644,22 @@ def test_bookings_tab(site):
     assert sheet["Bookings"].max_row == 2
     boss.submit(f"/bookings/{bid}/delete")
     assert not db.rows("SELECT * FROM bookings")
+
+
+def test_udhaar_pdf_and_delete_person(site):
+    login, _ = site
+    boss, ravi = login("boss"), login("ravi")
+    boss.submit("/khata/contact", name="Sunil", mobile="9000000001", amount="500", entry="lene")
+    cid = db.one("SELECT id FROM contacts WHERE name='Sunil'")["id"]
+    boss.submit(f"/khata/{cid}/entry", kind="dene", amount="200", note="paid back", entry_date="2026-01-05")
+    assert "PDF statement" in boss.get(f"/khata/{cid}").text
+    pdf = boss.get(f"/khata/{cid}/statement.pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and "attachment" in pdf.headers["content-disposition"]
+    assert boss.get(f"/khata/{cid}/statement.pdf?range=lastmonth").content.startswith(b"%PDF")
+    assert boss.get(f"/khata/{cid}/statement.pdf?range=custom&from=2026-01-01&to=2026-01-31").content.startswith(b"%PDF")
+    # staff cannot delete; the boss can, and Cash can never be deleted
+    assert ravi.post(f"/khata/{cid}/delete", data={"csrf": ravi.csrf}, follow_redirects=False).status_code == 403
+    cash = db.one("SELECT id FROM contacts WHERE name='Cash'")["id"]
+    assert "err=" in boss.submit(f"/khata/{cash}/delete").headers["location"]
+    assert "err=" not in boss.submit(f"/khata/{cid}/delete").headers["location"]
+    assert not db.one("SELECT 1 FROM contacts WHERE id=?", cid) and not db.rows("SELECT 1 FROM khata WHERE contact_id=?", cid)

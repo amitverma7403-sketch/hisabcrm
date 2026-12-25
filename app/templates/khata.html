@@ -6,13 +6,16 @@
   {{ ui.stat('Mujhe dene hain', dene|inr, 'wallet', cls='red') }}
 </div>
 
-<form method="post" action="/khata/contact" class="inline-form box" data-nosave>
+<details class="box add-person">
+<summary>{{ ui.icon('plus') }}Add person</summary>
+<form method="post" action="/khata/contact" class="inline-form" data-nosave>
   {{ ui.csrf(user) }}
-  <label class="grow2">Add person<input name="name" required placeholder="Name *" autocomplete="off"></label>
+  <label class="grow2">Name<input name="name" required placeholder="Name *" autocomplete="off"></label>
   <label>Mobile no<input name="mobile" inputmode="tel" placeholder="Optional" autocomplete="off"></label>
   <label class="check"><input type="checkbox" name="permanent" value="1" checked> Permanent</label>
-  <button class="primary">{{ ui.icon('plus') }}Add person</button>
+  <button class="primary">{{ ui.icon('plus') }}Save person</button>
 </form>
+</details>
 
 {{ ui.dates(period) }}
 {% if period.active %}

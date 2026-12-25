@@ -1,9 +1,12 @@
-from fastapi import APIRouter, Depends, Request
+from datetime import timedelta
 
-from .. import db
-from ..period import Period
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+
+from .. import db, export
+from ..period import Period, valid
 from ..security import Forbidden, boss_user, check_csrf, current_user
-from ..util import FormError, clean, inr, iso_date, log, need, note, paise, today
+from ..util import FormError, clean, inr, iso_date, log, need, note, now, paise, today
 from ..web import go, page
 
 router = APIRouter()
@@ -131,3 +134,50 @@ def delete_entry(entry_id: int, user=Depends(boss_user)):
         person = con.execute("SELECT name FROM contacts WHERE id=?", (entry["contact_id"],)).fetchone()
         log(con, user, f"Deleted udhaar entry: {KINDS[entry['kind']]} {inr(entry['amount'])} - {person['name']}")
     return go(f"/khata/{entry['contact_id']}", "Entry deleted")
+
+
+def statement_dates(query):
+    """The dates asked in the Download PDF box: all, this month, last month or a custom range."""
+    choice, day = query.get("range", "all"), now().date()
+    if choice == "month":
+        return day.replace(day=1).isoformat(), day.isoformat()
+    if choice == "lastmonth":
+        end = day.replace(day=1) - timedelta(days=1)
+        return end.replace(day=1).isoformat(), end.isoformat()
+    if choice == "custom":
+        first, last = valid(query.get("from")) or valid(query.get("to")), valid(query.get("to")) or valid(query.get("from"))
+        if not first:
+            raise FormError("Choose the From and To dates")
+        return min(first, last), max(first, last)
+    return "0000-00-00", "9999-99-99"
+
+
+@router.get("/khata/{contact_id}/statement.pdf")
+def statement(request: Request, contact_id: int, user=Depends(current_user)):
+    contact = get_contact(contact_id, user)
+    start, end = statement_dates(request.query_params)
+    where, args = ("1=1", []) if user["boss"] else ("k.created_by=?", [user["id"]])
+    before = db.one(f"SELECT {BALANCE} AS balance FROM khata k WHERE k.contact_id=? AND k.entry_date < ? AND {where}",
+                    contact_id, start, *args)["balance"]
+    entries = db.rows(f"SELECT k.* FROM khata k WHERE k.contact_id=? AND k.entry_date BETWEEN ? AND ? AND {where} "
+                      f"ORDER BY k.entry_date, k.id", contact_id, start, end, *args)
+    pdf = export.statement_pdf(contact, entries, before, start, end, SIGN, KINDS)
+    note(user, f"Downloaded PDF statement of {contact['name']}")
+    name = "".join(ch if ch.isalnum() else "-" for ch in contact["name"]).strip("-") or "person"
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}-{today()}.pdf"'})
+
+
+@router.post("/khata/{contact_id}/delete", dependencies=[Depends(check_csrf)])
+def delete_contact(contact_id: int, user=Depends(boss_user)):
+    contact = get_contact(contact_id, user)
+    if contact["created_by"] == 0:
+        raise FormError("Cash cannot be deleted")
+    sold = db.one("SELECT COUNT(*) n FROM orders WHERE buyer_id=?", contact_id)["n"]
+    if sold:
+        raise FormError(f"{contact['name']} bought {sold} item(s) from you, so the person cannot be deleted. "
+                        "Delete the udhaar entries instead.")
+    with db.connect() as con:
+        entries = con.execute("DELETE FROM khata WHERE contact_id=?", (contact_id,)).rowcount
+        con.execute("DELETE FROM contacts WHERE id=?", (contact_id,))
+        log(con, user, f"Deleted udhaar person {contact['name']} {contact['mobile'] or ''} with {entries} entries".replace("  ", " "))
+    return go("/khata?show=all", f"{contact['name']} deleted")
