@@ -10,7 +10,7 @@
 <div class="toolbar">
   <div class="seg">
   {% for key, label in [('ordered','Pending'),('stock','Catalog'),('sold','Sold'),('cancelled','Cancelled')] %}
-    <a href="/orders?view={{ key }}&cat={{ cat }}{{ '&gst=' ~ gst if gst }}{{ '&' ~ period.query if period.query }}" class="{{ 'on' if view == key }}">{{ label }}</a>
+    <a href="/orders?view={{ key }}&cat={{ cat }}{{ '&' ~ period.query if period.query }}" class="{{ 'on' if view == key }}">{{ label }}</a>
   {% endfor %}
   </div>
   <form method="get" action="/orders" class="search" data-nosave>
@@ -24,8 +24,8 @@
       <option value="other" {{ 'selected' if cat == 'other' }}>Others</option>
     </select>
     <select name="gst" onchange="this.form.requestSubmit()" aria-label="GST">
-      <option value="">GST: all</option>
-      <option value="with" {{ 'selected' if gst == 'with' }}>With GST only</option>
+      <option value="" hidden>GST</option>
+      <option value="with" {{ 'selected' if gst == 'with' }}>With GST</option>
       <option value="without" {{ 'selected' if gst == 'without' }}>Without GST</option>
     </select>
     <input name="q" value="{{ q }}" placeholder="Model, IMEI, card, buyer…" aria-label="Search">
