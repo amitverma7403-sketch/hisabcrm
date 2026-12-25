@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from .. import bot, config, db, jobs, telegram
+from .. import bot, config, db, jobs, teams, telegram
 from ..export import HEADER, order_rows
 from ..period import Period
 from ..security import Forbidden, boss_user, check_csrf, current_user, decrypt
@@ -60,7 +60,7 @@ def home(request: Request, user=Depends(current_user)):
     late = db.rows(f"{SELECT} WHERE o.status='ordered' AND o.expected_date!='' AND o.expected_date<? "
                    f"AND {own(user)[0]} ORDER BY o.expected_date", day, *args)
     due_cards = []
-    if user["boss"]:
+    if user["boss"] and teams.plan()["paid"]:
         on = now().date()
         for card in db.rows("SELECT * FROM cards WHERE active=1 AND due_day IS NOT NULL"):
             due = next_due(card["id"], card["due_day"], on)

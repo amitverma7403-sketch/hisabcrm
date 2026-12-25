@@ -19,7 +19,7 @@ def admin_user(request: Request) -> dict:
 
 @router.get("/admin")
 def admin_page(request: Request, user=Depends(admin_user)):
-    rows = [{**dict(t), **teams.stats(t["slug"])} for t in teams.all_teams()]
+    rows = [{**dict(t), **teams.stats(t["slug"]), "plan": teams.plan(t["slug"])} for t in teams.all_teams()]
     return page(request, "admin.html", teams=rows, mine=teams.stats("main"))
 
 
@@ -68,6 +68,19 @@ async def reset_boss(request: Request, slug: str, user=Depends(admin_user)):
         db.run("DELETE FROM sessions WHERE user_id=?", boss["id"])
     note(user, f"Reset the boss password of team {team['name']}")
     return go("/admin", "Boss password changed")
+
+
+@router.post("/admin/teams/{slug}/plan", dependencies=[Depends(check_csrf)])
+async def team_plan(slug: str, request: Request, user=Depends(admin_user)):
+    team = team_or_404(slug)
+    form = await request.form()
+    if form.get("action") == "clear":
+        db.run("UPDATE teams SET plan_until=NULL WHERE slug=?", slug)
+        message = "Now on the free plan"
+    else:
+        message = f"Pro added until {teams.extend(slug)}"
+    note(user, f"{message}: team {team['name']}")
+    return go("/admin", message)
 
 
 @router.post("/admin/teams/{slug}/toggle", dependencies=[Depends(check_csrf)])

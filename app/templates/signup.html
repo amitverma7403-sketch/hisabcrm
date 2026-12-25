@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Start free - Hisab CRM{% endblock %}
+{% block guest %}
+<div class="login"><div>
+  <a class="logo" href="/"><img src="/static/icon.svg" alt="">Hisab CRM</a>
+  {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+  <form method="post" action="/signup" class="box" data-nosave>
+    <h2>Start free</h2>
+    {% if google %}<a class="btn block" href="/auth/google">{{ ui.icon('user') }}Continue with Google</a><p class="or">or with e-mail</p>{% endif %}
+    <label>Shop name<input name="shop" required></label>
+    <label>Your name<input name="name" required></label>
+    <label>E-mail<input name="email" type="email" autocomplete="email" autocapitalize="none" required></label>
+    <label>Username<input name="username" autocomplete="username" autocapitalize="none" pattern="[A-Za-z0-9]{3,}" required></label>
+    <label>Password (8 or more)<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label class="check"><input type="checkbox" name="agree" value="1" required> I accept the <a href="/terms" target="_blank">Terms</a> and <a href="/privacy" target="_blank">Privacy Policy</a></label>
+    <button class="primary block">Create my shop</button>
+    <p class="or">Have an account? <a href="/login">Log in</a></p>
+  </form>
+</div></div>
+{% endblock %}

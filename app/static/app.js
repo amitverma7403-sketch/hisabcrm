@@ -425,3 +425,47 @@ async function shrink(file) {
   const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.82));
   return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
 }
+
+// Pro plan payment: asks the server for a Razorpay order, opens Razorpay, then confirms the payment
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-pay]");
+  if (!button) return;
+  const note = document.querySelector("[data-pay-note]");
+  const say = (text) => { if (note) note.textContent = text; };
+  const post = (url, data) => fetch(url, { method: "POST", body: data, credentials: "same-origin" }).then(async (r) => ({ ok: r.ok, body: await r.json().catch(() => ({})) }));
+  button.disabled = true;
+  say("Opening payment...");
+  try {
+    const first = new FormData();
+    first.append("csrf", button.dataset.csrf);
+    const made = await post(button.dataset.order, first);
+    if (!made.ok) throw new Error(made.body.error || "Could not start the payment");
+    if (!window.Razorpay) {
+      await new Promise((resolve, reject) => {
+        const tag = document.createElement("script");
+        tag.src = "https://checkout.razorpay.com/v1/checkout.js";
+        tag.onload = resolve;
+        tag.onerror = () => reject(new Error("Could not load the payment window. Check your internet."));
+        document.head.appendChild(tag);
+      });
+    }
+    const order = made.body;
+    new window.Razorpay({
+      key: order.key, order_id: order.order_id, amount: order.amount, currency: "INR", name: order.name,
+      prefill: { email: order.email },
+      modal: { ondismiss: () => { button.disabled = false; say(""); } },
+      handler: async (paid) => {
+        say("Confirming payment...");
+        const data = new FormData();
+        data.append("csrf", button.dataset.csrf);
+        Object.entries(paid).forEach(([key, value]) => data.append(key, value));
+        const done = await post(button.dataset.verify, data);
+        if (done.ok) location.href = "/billing?msg=" + encodeURIComponent("Payment done. Pro is on.");
+        else { say(done.body.error || "Could not confirm the payment"); button.disabled = false; }
+      },
+    }).open();
+  } catch (error) {
+    say(error.message);
+    button.disabled = false;
+  }
+});

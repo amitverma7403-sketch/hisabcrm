@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Privacy Policy' if which == 'privacy' else 'Terms and disclaimer' }} - Hisab CRM{% endblock %}
+{% block guest %}
+<div class="land"><header class="land-top"><a class="logo" href="/"><img src="/static/icon.svg" alt="">Hisab</a><nav><a class="btn" href="/login">Log in</a></nav></header>
+<article class="legal">
+{% if which == 'privacy' %}
+<h1>Privacy Policy</h1>
+<p><small>Last updated 25 December 2026</small></p>
+<p>Hisab CRM is a record-keeping tool for small shops. This page says what we keep and why.</p>
+<h2>What we collect</h2>
+<ul>
+<li>Your name, shop name, username, e-mail and a password (stored only as a one-way hash, we cannot read it).</li>
+<li>If you use Sign in with Google: your verified e-mail and name from Google. We never see your Google password.</li>
+<li>What you type in the CRM: orders, IMEI numbers, udhaar entries, expenses, bookings, bills you upload, and credit card details if you add them on the Pro plan.</li>
+<li>Payment status for Pro. Payments are taken by Razorpay. We do not see or store your card, UPI or bank details, only the payment id and amount.</li>
+</ul>
+<h2>How your data is kept</h2>
+<ul>
+<li>Every shop has its own separate database and folder. Other shops cannot see yours.</li>
+<li>Card numbers and CVV are encrypted before saving and only the boss of the shop can see them. They are never sent to Telegram, never put in Excel and never written in the activity log.</li>
+<li>Your team members only see their own entries.</li>
+</ul>
+<h2>What we use it for</h2>
+<p>Only to run the CRM for you: show your records, send your Telegram reminders and reports if you connect Telegram, and manage your plan. We do not sell your data and we do not show advertisements.</p>
+<h2>Who else gets data</h2>
+<ul><li>Google, only to sign you in when you choose Sign in with Google.</li><li>Razorpay, only to take the Pro payment.</li><li>Telegram, only the reminders and reports you switch on (no card numbers).</li></ul>
+<h2>Your control</h2>
+<p>You can download all your data any time from Download Excel and Settings, even when the Pro plan has ended. To delete your shop and its data, write to the owner of this site using the contact you were given and it will be removed.</p>
+<h2>Cookies</h2>
+<p>We use only the cookies needed to keep you logged in and to remember light or dark theme. No tracking or advertising cookies.</p>
+<h2>Changes</h2>
+<p>If this policy changes we will update the date above.</p>
+{% else %}
+<h1>Terms and disclaimer</h1>
+<p><small>Last updated 25 December 2026</small></p>
+<h2>Your responsibility</h2>
+<ul>
+<li><b>You are responsible for the safety of your credit card details.</b> Adding a card number, expiry or CVV is optional and done at your own risk. Hisab CRM stores them encrypted, but no system is perfectly safe. If you are not comfortable, add only a card name and the last 4 digits.</li>
+<li>You are responsible for the accuracy of what you enter, for keeping your password private, and for the access you give your team members.</li>
+<li>You are responsible for your GST, tax, billing and legal compliance. Hisab CRM is a notebook, not an accountant or a tax advisor.</li>
+<li>Take your own backups with Download Excel and Backup. We try to keep your data safe but do not promise it will never be lost.</li>
+</ul>
+<h2>Plans</h2>
+<ul>
+<li>Free plan: limited to 5 people in Udhaar and without credit card records.</li>
+<li>Pro plan: Rs 99 plus 18% GST per month, paid in advance for 30 days. It does not renew by itself; you pay again when you want to continue.</li>
+<li>If Pro ends, you keep your data and can always download it. If you have more than the free limit, you cannot add new entries until you renew or reduce your entries. Credit card pages are locked until you renew.</li>
+<li>Payments already made are not refunded, except where the law requires it.</li>
+</ul>
+<h2>Using the service</h2>
+<p>Do not use it for anything illegal or to harm others. We may stop an account that does. The service is given as it is, without any promise that it will always be available or error free, and we are not liable for loss from its use, to the extent the law allows.</p>
+<p>See also our <a href="/privacy">Privacy Policy</a>.</p>
+{% endif %}
+</article>
+<footer class="land-foot"><span>Hisab CRM</span><a href="/privacy">Privacy Policy</a><a href="/terms">Terms and disclaimer</a><a href="/">Home</a></footer>
+</div>
+{% endblock %}

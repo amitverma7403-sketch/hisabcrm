@@ -2,12 +2,12 @@ import re
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import billing, db
+from .. import billing, db, teams
 from ..security import boss_user, check_csrf, decrypt, encrypt
 from ..util import (FormError, active_due, bill_date_for, changes, clean, log, need, next_due, now, paise)
 from ..web import go, page
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(teams.paid_only)])
 
 
 def day_of_month(form, name, label):

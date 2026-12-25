@@ -6,10 +6,16 @@
   <div class="rows">
     {% set items = [('/bookings', 'Bookings', 'file'), ('/expenses', 'Expenses', 'wallet')] %}
     {% if user.admin %}{% set items = items + [('/admin', 'Admin', 'shield')] %}{% endif %}
-    {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/bills', 'Bills', 'file'), ('/activity', 'Activity log', 'clock'), ('/export', 'Download Excel', 'download')] %}{% endif %}
+    {% if user.boss %}{% set items = items + [('/cards', 'Credit cards', 'card'), ('/team/report', 'Team report', 'report'), ('/team', 'Team members', 'team'), ('/bills', 'Bills', 'file'), ('/activity', 'Activity log', 'clock'), ('/export', 'Download Excel', 'download')] %}{% if not plan.owner %}{% set items = items + [('/billing', 'Plan: ' ~ plan.label, 'wallet')] %}{% endif %}{% endif %}
     {% for href, label, ico in items %}<a class="row" href="{{ href }}"><span class="type">{{ ui.icon(ico) }}</span><b class="grow">{{ label }}</b>›</a>{% endfor %}
   </div>
 </div>
+<section class="box">
+  <h2>Login e-mail</h2>
+  <p>Used for Continue with Google on the login page.</p>
+  <form method="post" action="/account/email" data-nosave class="search">{{ ui.csrf(user) }}
+    <input type="email" name="email" value="{{ user.email }}" placeholder="you@gmail.com" autocapitalize="none"><button>Save</button></form>
+</section>
 {% if user.boss %}
 <section class="box">
   <div class="box-head"><h2>Telegram bot</h2><span class="chip {{ 'ok' if telegram_ok else 'bad' }}">{{ 'Connected' if telegram_ok else 'Not connected' }}</span></div>

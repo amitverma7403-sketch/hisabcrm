@@ -2,6 +2,7 @@
 {% block heading %}Credit cards{% endblock %}
 {% block actions %}<a class="btn primary" href="/cards/new">{{ ui.icon('plus') }}Add card</a>{% endblock %}
 {% block body %}
+<p class="disclaimer"><b>Your responsibility.</b> Keeping your card details safe is your own responsibility. See the <a href="/terms" target="_blank">Terms</a>.</p>
 {% if kinds|length > 1 or whose %}<div class="chips">
   <a class="{{ 'on' if not whose }}" href="/cards">All</a>
   {% for k in kinds %}<a class="{{ 'on' if whose == k }}" href="/cards?whose={{ k }}">{{ k }}</a>{% endfor %}

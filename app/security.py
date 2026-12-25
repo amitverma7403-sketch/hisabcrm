@@ -77,7 +77,7 @@ VIEW_NOTE = " (by admin)"
 
 
 def _find(token: str):
-    row = db.one("SELECT u.id, u.name, u.username, u.role, s.csrf FROM sessions s JOIN users u ON u.id=s.user_id "
+    row = db.one("SELECT u.id, u.name, u.username, u.role, u.email, s.csrf FROM sessions s JOIN users u ON u.id=s.user_id "
                  "WHERE s.token_hash=? AND s.expires > ? AND u.active=1", _hash(token), now().isoformat())
     if not row:
         return None

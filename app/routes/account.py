@@ -10,7 +10,8 @@ router = APIRouter()
 
 @router.get("/login")
 def login_page(request: Request):
-    return page(request, "login.html", user=None, no_users=not db.one("SELECT 1 FROM users"))
+    from .public import google_ready
+    return page(request, "login.html", user=None, no_users=not db.one("SELECT 1 FROM users"), google=google_ready())
 
 
 @router.post("/login")
@@ -35,10 +36,15 @@ async def login(request: Request):
         return go("/login", err="Wrong username or password")
     slug, row = chosen
     security.clear_attempts(key)
+    return start_session(request, slug, row)
+
+
+def start_session(request: Request, slug: str, row, message: str = ""):
+    """Logs a person in (password, signup or Google) and sends them to the dashboard."""
     with config.using(slug):
         note(row, "Logged in")
         token = security.create_session(row["id"])
-    response = go("/")
+    response = go("/", message)
     secure = request.url.scheme == "https"
     response.set_cookie(security.COOKIE, token, httponly=True, samesite="lax", secure=secure, max_age=security.SESSION_DAYS * 86400)
     response.set_cookie(teams.TEAM_COOKIE, slug, httponly=True, samesite="lax", secure=secure, max_age=security.SESSION_DAYS * 86400)
@@ -89,6 +95,20 @@ async def password(request: Request, user=Depends(current_user)):
     db.run("UPDATE users SET password=? WHERE id=?", security.hash_password(good_password(form)), user["id"])
     note(user, "Changed own password")
     return go("/more", "Password changed")
+
+
+@router.post("/account/email", dependencies=[Depends(check_csrf)])
+async def save_email(request: Request, user=Depends(current_user)):
+    """The e-mail used for Sign in with Google."""
+    form = await request.form()
+    email = clean(form, "email", 120).lower()
+    if email and ("@" not in email or "." not in email.split("@")[-1]):
+        raise FormError("Enter a correct e-mail")
+    if email and teams.email_taken(email) and not db.one("SELECT 1 FROM users WHERE id=? AND lower(email)=?", user["id"], email):
+        raise FormError("This e-mail is already used by another login")
+    db.run("UPDATE users SET email=? WHERE id=?", email, user["id"])
+    note(user, "Saved login e-mail" if email else "Removed login e-mail")
+    return go("/more", "E-mail saved" if email else "E-mail removed")
 
 
 @router.get("/team")

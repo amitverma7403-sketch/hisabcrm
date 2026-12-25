@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import bot, config, db, jobs, security, teams
-from .routes import account, admin, bookings, cards, khata, money, orders
+from .routes import account, admin, bookings, cards, khata, money, orders, public
 from .util import FormError
 from .web import go
 
@@ -30,7 +30,7 @@ def create_app(run_jobs: bool = True) -> FastAPI:
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=config.ROOT / "app" / "static"), name="static")
-    for module in (account, orders, bookings, cards, khata, money, admin):
+    for module in (account, orders, bookings, cards, khata, money, admin, public):
         app.include_router(module.router)
 
     @app.get("/favicon.ico")
@@ -61,7 +61,16 @@ def create_app(run_jobs: bool = True) -> FastAPI:
 
     @app.exception_handler(security.NotLoggedIn)
     def not_logged_in(request, exc):
+        if request.url.path == "/" and request.method == "GET":
+            return public.landing(request)  # visitors see the home page, not a login box
         return go("/login")
+
+    @app.exception_handler(teams.PlanRequired)
+    def plan_needed(request, exc):
+        user = getattr(request.state, "user", None)
+        if user and user["boss"]:
+            return go("/billing", err=str(exc))  # the boss can upgrade right there
+        return bad_form(request, exc)  # a team member just sees the reason
 
     @app.exception_handler(security.Forbidden)
     def forbidden(request, exc):

@@ -56,11 +56,15 @@ CREATE TABLE IF NOT EXISTS bookings(
   expected_date TEXT, status TEXT NOT NULL DEFAULT 'open', note TEXT, created_by INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS teams(slug TEXT PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS payments(
+  order_id TEXT PRIMARY KEY, slug TEXT NOT NULL, base INTEGER NOT NULL, gst INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'created', payment_id TEXT, created_at TEXT NOT NULL, paid_at TEXT);
 """
 
 
 NEW_COLUMNS = [("cards", "expiry", "TEXT"), ("cards", "cvv_enc", "BLOB"), ("cards", "credit_limit", "INTEGER"), ("expenses", "created_at", "TEXT"),
-               ("activity", "order_id", "INTEGER")]
+               ("activity", "order_id", "INTEGER"), ("teams", "plan_until", "TEXT"), ("teams", "email", "TEXT"),
+               ("users", "email", "TEXT")]
 
 
 def db_path():
@@ -91,6 +95,8 @@ def init():
         for table, column, kind in NEW_COLUMNS:  # upgrades an older database in place
             if column not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                if (table, column) == ("teams", "plan_until"):  # teams made by the owner before plans existed stay free of charge
+                    con.execute("UPDATE teams SET plan_until='2099-12-31'")
         # "Cash" is always there; created_by 0 means every team member can use it
         cash = con.execute("SELECT id FROM contacts WHERE lower(name)='cash' AND mobile='' ORDER BY id").fetchone()
         if cash:

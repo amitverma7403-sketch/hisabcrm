@@ -655,3 +655,167 @@ def test_catalog_gst_only_filter(site):
     assert "GstPhone" in both and "PlainPhone" in both
     only = boss.get("/orders?view=stock&gst=with").text
     assert "GstPhone" in only and "PlainPhone" not in only and "On my GST" in only
+
+
+def signed_up(site, username="newshop", email="new@shop.in"):
+    """A public signup: a separate free shop. Returns a logged-in client."""
+    login, _ = site
+    client = TestClient(create_app(run_jobs=False))
+    page = client.post("/signup", data={"shop": "New Shop", "name": "New Boss", "email": email, "username": username,
+                                        "password": "freepass123", "agree": "1"}, follow_redirects=False)
+    assert page.status_code == 303 and "err=" not in page.headers["location"], page.headers["location"]
+    client.csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/more").text).group(1)
+    client.submit = lambda url, **data: client.post(url, data={"csrf": client.csrf, **data},
+                                                  headers={"referer": "http://testserver/more"}, follow_redirects=False)
+    return client
+
+
+def test_public_pages_and_signup(site):
+    login, _ = site
+    visitor = TestClient(create_app(run_jobs=False))
+    home = visitor.get("/").text
+    assert "Start free" in home and "Privacy Policy" in home and "Pro" in home and "116.82" in home
+    assert "Your responsibility" in visitor.get("/terms").text and "Privacy Policy" in visitor.get("/privacy").text
+    assert "Create my shop" in visitor.get("/signup").text
+    assert visitor.get("/orders", follow_redirects=False).status_code == 303      # data pages still need a login
+    shop = signed_up(site)
+    assert "Free plan" in shop.get("/").text
+    # own data, separate from the owner's shop
+    add_order(shop, model="Shop phone")
+    boss = login("boss")
+    assert "Shop phone" not in boss.get("/orders?view=ordered").text
+    # the same e-mail or username cannot sign up twice
+    again = visitor.post("/signup", data={"shop": "X", "name": "X", "email": "NEW@shop.in", "username": "other1",
+                                          "password": "freepass123", "agree": "1"}, follow_redirects=False)
+    assert "err=" in again.headers["location"]
+    assert "err=" in visitor.post("/signup", data={"shop": "X", "name": "X", "email": "a@b.in", "username": "newshop",
+                                                   "password": "freepass123", "agree": "1"}, follow_redirects=False).headers["location"]
+    assert "err=" in visitor.post("/signup", data={"shop": "X", "name": "X", "email": "c@d.in", "username": "someone",
+                                                   "password": "freepass123"}, follow_redirects=False).headers["location"]  # terms not accepted
+
+
+def test_free_plan_limits_and_expiry(site):
+    from app import teams
+    shop = signed_up(site)
+    slug = [t["slug"] for t in teams.all_teams()][0]
+    for n in range(5):
+        assert "err=" not in shop.submit("/khata/contact", name=f"Person {n}", amount="100").headers["location"]
+    sixth = shop.submit("/khata/contact", name="Person 6", amount="100")
+    assert "/billing" in sixth.headers["location"] and "only+5" in sixth.headers["location"]
+    assert "Person 6" not in shop.get("/khata?show=all").text
+    with config.using(slug):
+        one = db.one("SELECT id FROM contacts WHERE name='Person 0'")["id"]
+    assert "err=" not in shop.submit(f"/khata/{one}/entry", kind="lene", amount="50").headers["location"]  # 5 is allowed
+    # credit cards are for paid users only
+    assert shop.get("/cards", follow_redirects=False).headers["location"].startswith("/billing")
+    assert shop.submit("/cards/new", ref_name="X", number="4111 1111 1111 1111").headers["location"].startswith("/billing")
+    assert "Papa" not in shop.get("/orders/new").text
+
+    # paid: everything opens
+    teams.extend(slug)
+    assert shop.get("/cards").status_code == 200
+    assert "err=" not in shop.submit("/khata/contact", name="Person 6", amount="100").headers["location"]
+    assert "Pro until" in shop.get("/").text
+    # plan ends: over the free limit, so no new entry; downloads still work
+    with config.using("main"):
+        db.run("UPDATE teams SET plan_until='2020-01-01' WHERE slug=?", slug)
+    assert teams.plan(slug)["expired"]
+    blocked = shop.submit(f"/khata/{one}/entry", kind="lene", amount="50")
+    assert "/billing" in blocked.headers["location"]
+    assert shop.get("/cards", follow_redirects=False).headers["location"].startswith("/billing")
+    assert shop.get("/export.xlsx").status_code == 200
+    assert "Renew" in shop.get("/billing").text
+
+
+def test_order_limit_when_switched_on(site, monkeypatch):
+    shop = signed_up(site)
+    monkeypatch.setenv("FREE_ORDERS_PER_MONTH", "2")
+    add_order(shop, model="One")
+    add_order(shop, model="Two")
+    third = shop.submit("/orders/new", category="mobile", model="Three", amount="1000", order_date=util.today(),
+                        pay_type="flat", platform="Amazon")
+    assert "/billing" in third.headers["location"]
+    assert "Three" not in shop.get("/orders?view=ordered").text
+
+
+def test_razorpay_payment_adds_30_days(site, monkeypatch):
+    import hashlib, hmac, json
+    from app import teams
+    from app.routes import public
+    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_x")
+    monkeypatch.setenv("RAZORPAY_KEY_SECRET", "topsecret")
+    monkeypatch.setenv("RAZORPAY_WEBHOOK_SECRET", "hooksecret")
+    asked = []
+    monkeypatch.setattr(public, "razorpay_order", lambda amount, receipt, notes: asked.append(amount) or {"id": "order_A1"})
+    shop = signed_up(site)
+    slug = [t["slug"] for t in teams.all_teams()][0]
+    assert "116.82" in shop.get("/billing").text
+    made = shop.post("/billing/order", data={"csrf": shop.csrf})
+    assert made.json()["order_id"] == "order_A1" and asked == [11682]      # Rs 99 + 18% GST
+    bad = shop.post("/billing/verify", data={"csrf": shop.csrf, "razorpay_order_id": "order_A1",
+                                             "razorpay_payment_id": "pay_1", "razorpay_signature": "wrong"})
+    assert bad.status_code == 400 and not teams.plan(slug)["paid"]
+    sign = hmac.new(b"topsecret", b"order_A1|pay_1", hashlib.sha256).hexdigest()
+    good = shop.post("/billing/verify", data={"csrf": shop.csrf, "razorpay_order_id": "order_A1",
+                                              "razorpay_payment_id": "pay_1", "razorpay_signature": sign})
+    assert good.status_code == 200 and teams.plan(slug)["paid"]
+    first_end = teams.plan(slug)["until"]
+    shop.post("/billing/verify", data={"csrf": shop.csrf, "razorpay_order_id": "order_A1",   # same payment twice: no extra days
+                                       "razorpay_payment_id": "pay_1", "razorpay_signature": sign})
+    assert teams.plan(slug)["until"] == first_end
+    # the webhook adds days too, for a payment the browser never confirmed
+    monkeypatch.setattr(public, "razorpay_order", lambda amount, receipt, notes: {"id": "order_B2"})
+    shop.post("/billing/order", data={"csrf": shop.csrf})
+    body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {"order_id": "order_B2", "id": "pay_2"}}}}).encode()
+    hook = TestClient(create_app(run_jobs=False))
+    assert hook.post("/razorpay/webhook", content=body, headers={"x-razorpay-signature": "bad"}).status_code == 400
+    signature = hmac.new(b"hooksecret", body, hashlib.sha256).hexdigest()
+    assert hook.post("/razorpay/webhook", content=body, headers={"x-razorpay-signature": signature}).status_code == 200
+    assert teams.plan(slug)["until"] > first_end
+
+
+def test_google_login_and_signup(site, monkeypatch):
+    from app.routes import public
+    login, _ = site
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
+    profile = {"email": "boss@gmail.com", "email_verified": True, "name": "Amit"}
+    monkeypatch.setattr(public, "google_profile", lambda code, redirect: profile)
+    owner = login("boss")
+    assert "err=" not in owner.submit("/account/email", email="boss@gmail.com").headers["location"]
+
+    def google_in():
+        client = TestClient(create_app(run_jobs=False))
+        start = client.get("/auth/google", follow_redirects=False)
+        assert start.headers["location"].startswith("https://accounts.google.com/")
+        state = client.cookies.get("hisab_oauth")
+        client.get(f"/auth/google/callback?code=abc&state={state}", follow_redirects=False)
+        return client
+    # a known e-mail logs into the existing account (the owner's own shop)
+    assert 'href="/admin"' in google_in().get("/more").text
+    # a wrong state is refused
+    bad = TestClient(create_app(run_jobs=False))
+    bad.get("/auth/google", follow_redirects=False)
+    assert "err=" in bad.get("/auth/google/callback?code=abc&state=nope", follow_redirects=False).headers["location"]
+    # a new e-mail makes a new free shop
+    profile.update(email="fresh@gmail.com", name="Fresh Person")
+    fresh = google_in()
+    assert "Free plan" in fresh.get("/").text and 'href="/admin"' not in fresh.get("/more").text
+    profile.update(email_verified=False)
+    unverified = TestClient(create_app(run_jobs=False))
+    unverified.get("/auth/google", follow_redirects=False)
+    assert "err=" in unverified.get(f"/auth/google/callback?code=abc&state={unverified.cookies.get('hisab_oauth')}",
+                                    follow_redirects=False).headers["location"]
+
+
+def test_admin_can_give_and_remove_pro(site):
+    from app import teams
+    login, _ = site
+    boss = login("boss")
+    shop = signed_up(site)
+    slug = [t["slug"] for t in teams.all_teams()][0]
+    boss.submit(f"/admin/teams/{slug}/plan", action="add")
+    assert teams.plan(slug)["paid"]
+    boss.submit(f"/admin/teams/{slug}/plan", action="clear")
+    assert teams.plan(slug)["free"]
+    assert "New Shop" in boss.get("/admin").text

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Hisab CRM - orders, stock, udhaar and cards for your mobile shop{% endblock %}
+{% block guest %}
+<div class="land">
+<header class="land-top">
+  <a class="logo" href="/"><img src="/static/icon.svg" alt="">Hisab</a>
+  <nav><a href="#features">Features</a><a href="#price">Price</a><a class="btn" href="/login">Log in</a><a class="btn primary" href="/signup">Start free</a></nav>
+</header>
+<section class="hero">
+  <h1>The hisab of your mobile shop, in one place</h1>
+  <p>Track every online order, IMEI in stock, sale and profit. Keep udhaar, credit card bills and your GST stock. Works like an app on your phone and like a full desk on your laptop.</p>
+  <div class="hero-go"><a class="btn primary big" href="/signup">Start free</a>{% if google %}<a class="btn big" href="/auth/google">{{ ui.icon('user') }}Continue with Google</a>{% endif %}</div>
+  <small>Free plan has no time limit. Pro is {{ price.total|inr }} a month.</small>
+</section>
+<section id="features" class="land-block">
+  <h2>Everything a reseller needs</h2>
+  <div class="feat">
+    <div><span class="type">{{ ui.icon('orders') }}</span><h3>Orders</h3><p>Mobiles, laptops and others. Flat or EMI, with or without GST. Add 5 units of one model in one go, each with its own order ID, mobile, mail and card.</p></div>
+    <div><span class="type">{{ ui.icon('box') }}</span><h3>Stock and IMEI</h3><p>Mark delivered with IMEI or serial, scan it with the camera. Catalog shows what is in stock, and what is kept on your own GST.</p></div>
+    <div><span class="type">{{ ui.icon('sold') }}</span><h3>Sold and profit</h3><p>Sell to a buyer at your rate and see profit on every piece, with commission. Bill upload and GST check before sale.</p></div>
+    <div><span class="type">{{ ui.icon('card') }}</span><h3>Credit cards <i class="tag-pro">Pro</i></h3><p>Card limit, bill date, due date and who owns the card. Telegram reminders every 6 hours with a Mark bill paid button.</p></div>
+    <div><span class="type">{{ ui.icon('udhaar') }}</span><h3>Udhaar</h3><p>Add or minus entries per person with notes. Download a PDF statement for any dates.</p></div>
+    <div><span class="type">{{ ui.icon('file') }}</span><h3>Bookings on your GST</h3><p>When other people book items on your GST address, keep model, units, rate, advance and expected delivery.</p></div>
+    <div><span class="type">{{ ui.icon('team') }}</span><h3>Team</h3><p>Your staff add orders and see only their own entries. No card numbers and no profit for them.</p></div>
+    <div><span class="type">{{ ui.icon('download') }}</span><h3>Excel and backup</h3><p>Download all your hisab for any dates, only mobiles or everything, with a preview first. Daily report and backup on Telegram.</p></div>
+    <div><span class="type">{{ ui.icon('phone') }}</span><h3>Phone and laptop</h3><p>Bottom tab bar and cards on the phone, sidebar and tables on the laptop. Light and dark.</p></div>
+  </div>
+</section>
+<section id="price" class="land-block">
+  <h2>Simple price</h2>
+  <div class="plans">
+    <div class="box"><h3>Free</h3><div class="amount">{{ 0|inr }}</div><small>for always</small>
+      <ul><li>Orders, stock, sold and profit</li><li>Up to {{ free }} people in Udhaar</li><li>Bookings, bills, Excel download</li><li>Team members</li></ul>
+      <a class="btn block" href="/signup">Start free</a></div>
+    <div class="box pro"><h3>Pro</h3><div class="amount">{{ price.base|inr }} <small>+ {{ price.percent }}% GST a month</small></div><small>{{ price.total|inr }} per month in total</small>
+      <ul><li>Everything in Free</li><li>Unlimited people in Udhaar</li><li>Credit cards with due reminders</li><li>No limits on adding</li></ul>
+      <a class="btn primary block" href="/signup">Start free, upgrade anytime</a></div>
+  </div>
+  <p class="note">If Pro ends, your data stays safe and you can always download it. You can add new entries again when you renew, or while you are inside the free limits.</p>
+</section>
+<footer class="land-foot"><span>Hisab CRM</span><a href="/privacy">Privacy Policy</a><a href="/terms">Terms and disclaimer</a><a href="/login">Log in</a></footer>
+</div>
+{% endblock %}

@@ -8,6 +8,8 @@
     <label>Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
     <button class="primary block">Log in</button>
+    {% if google %}<p class="or">or</p><a class="btn block" href="/auth/google">{{ ui.icon('user') }}Continue with Google</a>{% endif %}
+    <p class="or">New here? <a href="/signup">Start free</a> · <a href="/">Home</a></p>
   </form>
 </div></div>
 {% endblock %}

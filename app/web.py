@@ -4,7 +4,7 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import config, util
+from . import config, teams, util
 
 templates = Jinja2Templates(directory=str(config.ROOT / "app" / "templates"))
 templates.env.filters.update(inr=util.inr, rupees=util.rupees, day=util.nice_date)
@@ -19,6 +19,7 @@ def page(request: Request, name: str, **context):
     context["msg"] = request.query_params.get("msg", "")
     context["err"] = request.query_params.get("err", "")
     context.setdefault("today", util.today())
+    context.setdefault("plan", teams.plan() if context.get("user") else None)
     return templates.TemplateResponse(request, name, context)
 
 

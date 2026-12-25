@@ -23,6 +23,9 @@
         <form method="post" action="/admin/teams/{{ t.slug }}/view" data-nosave>{{ ui.csrf(user) }}<button class="primary">Open their data</button></form>
         <form method="post" action="/admin/teams/{{ t.slug }}/toggle" data-confirm="{{ 'Stop' if t.active else 'Restore' }} {{ t.name }}?">{{ ui.csrf(user) }}<button class="{{ 'danger' if t.active }}">{{ 'Stop team' if t.active else 'Restore team' }}</button></form>
       </div>
+      <form method="post" action="/admin/teams/{{ t.slug }}/plan" class="search" data-nosave style="margin-top:8px">
+        {{ ui.csrf(user) }}<span class="chip {{ 'ok' if t.plan.paid else '' }}">{{ t.plan.label }}{% if t.plan.until and t.plan.until < '2090' %} · {{ t.plan.until|day }}{% elif t.plan.paid %} · free forever{% endif %}</span>
+        <button name="action" value="add">+30 days</button><button name="action" value="clear">Make free</button></form>
       <form method="post" action="/admin/teams/{{ t.slug }}/reset" class="search" data-nosave style="margin-top:8px">
         {{ ui.csrf(user) }}<input type="password" name="password" placeholder="New boss password" minlength="8" required autocomplete="new-password"><button>Reset</button>
       </form>

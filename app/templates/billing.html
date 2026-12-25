@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block heading %}Plan{% endblock %}
+{% block body %}
+<div class="form-page">
+{% if plan.owner %}
+<section class="box"><h2>Owner shop</h2><p>This is your own shop. It has every feature and needs no plan.</p></section>
+{% else %}
+<section class="box">
+  <div class="box-head"><div><h2>Your plan</h2>
+    <small>{% if plan.paid %}Pro until {{ plan.until|day }}{% elif plan.expired %}Pro ended on {{ plan.until|day }}{% else %}Free{% endif %}</small></div>
+    <span class="chip {{ 'ok' if plan.paid else ('bad' if plan.expired else '') }}">{{ plan.label }}</span></div>
+  {% if plan.expired %}<p>Your data is safe and you can download everything. New entries are blocked only where you are over the free limit.</p>{% endif %}
+</section>
+<section class="box pro-box">
+  <h2>Hisab Pro</h2>
+  <dl class="price-lines">
+    <dt>Pro for {{ price.days }} days</dt><dd>{{ price.base|inr }}</dd>
+    <dt>GST {{ price.percent }}%</dt><dd>{{ price.gst|inr }}</dd>
+    <dt><b>You pay</b></dt><dd><b>{{ price.total|inr }}</b></dd>
+  </dl>
+  <ul class="ticks"><li>Unlimited people in Udhaar (free: {{ free }})</li><li>Credit cards with due reminders on Telegram</li>{% if order_limit %}<li>No limit on orders (free: {{ order_limit }} a month)</li>{% endif %}</ul>
+  {% if ready %}
+  <button class="primary block" data-pay data-order="/billing/order" data-verify="/billing/verify" data-csrf="{{ user.csrf }}">{{ 'Renew' if plan.paid or plan.expired else 'Upgrade' }} for {{ price.total|inr }}</button>
+  <p class="note" data-pay-note></p>
+  <small>Paid time is added after your current end date, so renewing early loses nothing.</small>
+  {% else %}<p class="flash bad">Online payment is not set up yet. Please contact the owner.</p>{% endif %}
+</section>
+{% if payments %}
+<section class="box"><h2>Payments</h2>
+  <div class="rows">{% for p in payments %}<div class="row"><b class="grow">{{ (p.base + p.gst)|inr }}</b><small>{{ p.paid_at[:10]|day }}</small></div>{% endfor %}</div></section>
+{% endif %}
+<p class="note">By paying you accept the <a href="/terms">Terms</a>. Payments are taken by Razorpay.</p>
+{% endif %}
+</div>
+{% endblock %}

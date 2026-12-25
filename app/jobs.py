@@ -24,6 +24,9 @@ def current_slot(now: datetime) -> str:
 
 
 def send_card_reminders(now: datetime) -> int:
+    from . import teams
+    if not teams.plan()["paid"]:  # cards are a paid feature
+        return 0
     sent = 0
     slot = current_slot(now)
     on = now.date()

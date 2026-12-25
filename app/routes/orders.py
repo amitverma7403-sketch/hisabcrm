@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from .. import bills, db, telegram
+from .. import bills, db, teams, telegram
 from ..period import Period
 from ..security import boss_user, check_csrf, current_user, Forbidden
 from ..util import FormError, changes, clean, note, inr, iso_date, log, need, nice_date, paise, profit, today
@@ -96,7 +96,7 @@ def form_page(request, order=None, cat="mobile"):
         f"SELECT DISTINCT {col} FROM orders WHERE {col}!='' AND {where} ORDER BY id DESC LIMIT 50", *args)]
     return page(request, "order_form.html", order=order,
                 cat=order["category"] if order else cat,
-                cards=db.rows("SELECT id, ref_name, last4, active FROM cards ORDER BY ref_name"),
+                cards=db.rows("SELECT id, ref_name, last4, active FROM cards ORDER BY ref_name") if teams.plan()["paid"] else [],
                 platforms=list(dict.fromkeys(PLATFORMS + used("platform") +
                                              ([order["platform"]] if order and order["platform"] else []))),
                 mobiles=used("order_mobile"), emails=used("order_email"), models=used("model"))
@@ -199,6 +199,7 @@ async def create(request: Request, user=Depends(current_user)):
     units = clean(form, "units") or "1"
     if not units.isdecimal() or not 1 <= int(units) <= 50:
         raise FormError("Units must be 1 to 50")
+    teams.check_new_orders(int(units))
     data.update(created_by=user["id"], created_at=today() + "T00:00:00")
     with db.connect() as con:
         insert_units(con, user, data, form, int(units))
@@ -239,6 +240,8 @@ async def update(request: Request, order_id: int, user=Depends(current_user)):
 
 
 def card_choices():
+    if not teams.plan()["paid"]:  # saved cards are a paid feature
+        return []
     return db.rows("SELECT id, ref_name, last4 FROM cards WHERE active=1 ORDER BY ref_name")
 
 

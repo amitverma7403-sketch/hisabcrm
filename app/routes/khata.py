@@ -3,7 +3,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
-from .. import db, export
+from .. import db, export, teams
 from ..period import Period, valid
 from ..security import Forbidden, boss_user, check_csrf, current_user
 from ..util import FormError, file_stamp, clean, inr, iso_date, log, need, note, now, paise, today
@@ -65,6 +65,10 @@ async def add_contact(request: Request, user=Depends(current_user)):
     name = need(form, "name", "Name")
     amount = paise(form.get("amount"), required=False)
     kind = "dene" if form.get("entry") == "dene" else "lene"
+    if not db.one("SELECT 1 FROM contacts WHERE lower(name)=lower(?) AND mobile=?", name, clean(form, "mobile", 20)):
+        teams.check_new_person()
+    else:
+        teams.check_udhaar_entry()
     with db.connect() as con:
         contact = find_or_create_contact(con, name, clean(form, "mobile", 20), "other", user,
                                          1 if form.get("permanent") else 0)
@@ -99,6 +103,7 @@ def detail(request: Request, contact_id: int, user=Depends(current_user)):
 @router.post("/khata/{contact_id}/entry", dependencies=[Depends(check_csrf)])
 async def add_entry(request: Request, contact_id: int, user=Depends(current_user)):
     contact = get_contact(contact_id, user)
+    teams.check_udhaar_entry()
     form = await request.form()
     kind = clean(form, "kind")  # the + button sends lene, the - button sends dene
     if kind not in KINDS:
