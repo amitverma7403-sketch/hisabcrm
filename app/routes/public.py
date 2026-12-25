@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from .. import config, db, security, teams
 from ..security import boss_user, check_csrf
-from ..util import clean, now
+from ..util import FormError, clean, now
 from ..web import go, page
 from .account import start_session
 
@@ -139,7 +139,7 @@ def google_back(request: Request, code: str = "", state: str = ""):
 def billing_page(request: Request, user=Depends(boss_user)):
     slug = config.team()
     with config.using("main"):
-        paid = db.rows("SELECT * FROM payments WHERE slug=? AND status='paid' ORDER BY paid_at DESC LIMIT 12", slug)
+        paid = db.rows("SELECT * FROM payments WHERE slug=? AND kind='razorpay' AND status='paid' ORDER BY paid_at DESC LIMIT 12", slug)
     return page(request, "billing.html", price=teams.price(), free=teams.FREE_UDHAAR, payments=paid,
                 ready=razorpay_ready(), orders=teams.FREE_ORDERS, history=teams.FREE_HISTORY_DAYS)
 
@@ -183,8 +183,8 @@ def apply_payment(order_id: str, payment_id: str) -> str:
         if not row:
             return ""
         if row["status"] != "paid":
-            db.run("UPDATE payments SET status='paid', payment_id=?, paid_at=? WHERE order_id=?",
-                   payment_id, now().isoformat(timespec="seconds"), order_id)
+            db.run("UPDATE payments SET status='paid', payment_id=?, paid_at=?, invoice_no=?, days=? WHERE order_id=?",
+                   payment_id, now().isoformat(timespec="seconds"), teams.next_invoice_no(), teams.PLAN_DAYS, order_id)
             teams.extend(row["slug"])
     return row["slug"]
 
@@ -217,3 +217,23 @@ async def razorpay_webhook(request: Request):
     if event.get("event") in ("payment.captured", "order.paid") and payment.get("order_id"):
         apply_payment(payment["order_id"], payment.get("id", ""))
     return {"ok": True}
+
+
+def show_invoice(request: Request, order_id: str, only_slug: str | None):
+    with config.using("main"):
+        row = db.one("SELECT * FROM payments WHERE order_id=? AND kind='razorpay' AND status='paid'", order_id)
+        team = db.one("SELECT * FROM teams WHERE slug=?", row["slug"]) if row else None
+    if not row or not team or (only_slug and row["slug"] != only_slug):
+        raise FormError("Invoice not found")
+    if not row["invoice_no"]:  # paid before invoices existed
+        with config.using("main"):
+            row = {**dict(row), "invoice_no": teams.next_invoice_no()}
+            db.run("UPDATE payments SET invoice_no=? WHERE order_id=?", row["invoice_no"], order_id)
+    seller = {"name": config.env("BUSINESS_NAME") or "Hisab CRM", "gstin": config.env("BUSINESS_GSTIN"),
+              "address": config.env("BUSINESS_ADDRESS")}
+    return page(request, "invoice.html", pay=row, buyer=team, seller=seller, percent=teams.GST_PERCENT)
+
+
+@router.get("/billing/invoice/{order_id}")
+def my_invoice(request: Request, order_id: str, user=Depends(boss_user)):
+    return show_invoice(request, order_id, config.team())

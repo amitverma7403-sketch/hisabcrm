@@ -444,3 +444,13 @@ dialog.card-full label{display:block;margin-bottom:10px}
 .act-row form{display:contents}.act-row input{flex:1;min-width:0}.act-row .chip{margin-right:4px}
 .block-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.block-row:first-of-type{border-top:0}
 .block-row div{flex:1;min-width:0}.block-row small{display:block;color:var(--mut)}
+.rev-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.rev-grid>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.rev-grid b{font-size:19px}.rev-grid small{color:var(--mut)}
+.pay-row{align-items:center;gap:10px}.pay-row .btn{padding:6px 12px}
+.invoice{max-width:720px;margin:0 auto;padding:28px;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px}
+.invoice header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.invoice table{width:100%;border-collapse:collapse;margin:16px 0}.invoice th,.invoice td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
+.invoice td.r,.invoice th.r{text-align:right}.invoice .sum{margin-left:auto;max-width:300px}
+.invoice .sum div{display:flex;justify-content:space-between;padding:5px 0}.invoice .sum .tot{font-weight:700;border-top:2px solid var(--line);margin-top:4px;padding-top:9px}
+@media print{.side,.tabbar,.noprint,header.top,.planbar{display:none!important}.invoice{border:0;padding:0}body{background:#fff}}

@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS payments(
 
 NEW_COLUMNS = [("cards", "expiry", "TEXT"), ("cards", "cvv_enc", "BLOB"), ("cards", "credit_limit", "INTEGER"), ("expenses", "created_at", "TEXT"),
                ("activity", "order_id", "INTEGER"), ("teams", "plan_until", "TEXT"), ("teams", "email", "TEXT"),
-               ("users", "email", "TEXT")]
+               ("users", "email", "TEXT"), ("payments", "kind", "TEXT DEFAULT 'razorpay'"),
+               ("payments", "days", "INTEGER"), ("payments", "invoice_no", "TEXT"), ("payments", "note", "TEXT")]
 
 
 def db_path():

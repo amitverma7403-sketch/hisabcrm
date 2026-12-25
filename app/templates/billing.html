@@ -28,7 +28,7 @@
 </section>
 {% if payments %}
 <section class="box"><h2>Payments</h2>
-  <div class="rows">{% for p in payments %}<div class="row"><b class="grow">{{ (p.base + p.gst)|inr }}</b><small>{{ p.paid_at[:10]|day }}</small></div>{% endfor %}</div></section>
+  <div class="rows">{% for p in payments %}<div class="row"><b class="grow">{{ (p.base + p.gst)|inr }}</b><small>{{ p.paid_at[:10]|day }}</small><a class="btn" href="/billing/invoice/{{ p.order_id }}">Invoice</a></div>{% endfor %}</div></section>
 {% endif %}
 <p class="note">By paying you accept the <a href="/terms">Terms</a>. Payments are taken by Razorpay.</p>
 {% endif %}

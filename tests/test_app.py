@@ -917,6 +917,21 @@ def test_razorpay_payment_adds_30_days(site, monkeypatch):
     signature = hmac.new(b"hooksecret", body, hashlib.sha256).hexdigest()
     assert hook.post("/razorpay/webhook", content=body, headers={"x-razorpay-signature": signature}).status_code == 200
     assert teams.plan(slug)["until"] > first_end
+    # revenue report and invoices
+    revenue = teams.revenue()
+    assert revenue["count"] == 2 and revenue["total"] == 2 * 11682 and revenue["gst"] == 2 * 1782 and revenue["paying"] == 1
+    monkeypatch.setenv("BUSINESS_NAME", "Amit Mobiles")
+    monkeypatch.setenv("BUSINESS_GSTIN", "29ABCDE1234F1Z5")
+    mine = shop.get("/billing").text
+    assert "/billing/invoice/order_A1" in mine
+    invoice = shop.get("/billing/invoice/order_A1").text
+    assert "TAX INVOICE" in invoice and "Amit Mobiles" in invoice and "29ABCDE1234F1Z5" in invoice and "116.82" in invoice
+    assert "HC-" in invoice
+    owner = site[0]("boss")
+    assert "TAX INVOICE" in owner.get("/admin/invoice/order_A1").text
+    assert "/admin/invoice/order_A1" in owner.get("/admin").text
+    assert shop.get("/admin/invoice/order_A1").status_code in (403, 404)
+    assert shop.get("/billing/invoice/nothing", follow_redirects=False).status_code != 200
 
 
 def test_google_login_and_signup(site):
@@ -950,8 +965,13 @@ def test_admin_can_give_and_remove_pro(site):
     boss = login("boss")
     shop = signed_up(site)
     slug = [t["slug"] for t in teams.all_teams()][0]
-    boss.submit(f"/admin/teams/{slug}/plan", action="add")
+    boss.submit(f"/admin/teams/{slug}/plan", action="add", days="45", note="friend of the shop")
     assert teams.plan(slug)["paid"]
+    bad = boss.submit(f"/admin/teams/{slug}/plan", action="add", days="0")
+    assert "err=" in bad.headers["location"]
+    page = boss.get("/admin").text
+    assert "Free gift" in page and "friend of the shop" in page and "0 received" in page.replace("₹", "")
+    assert teams.revenue()["total"] == 0 and teams.revenue()["gifts"] == 1   # gifts are not money
     boss.submit(f"/admin/teams/{slug}/plan", action="clear")
     assert teams.plan(slug)["free"]
     assert "New Boss" in boss.get("/admin").text

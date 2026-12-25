@@ -228,3 +228,46 @@ def stats(slug: str) -> dict:
 def paid_only(request: Request, user=Depends(security.current_user)):
     need_paid("Credit cards")
     return user
+
+
+def give_free(slug: str, days: int, note: str = "") -> str:
+    """Complimentary Pro days from the owner. Recorded in payments as a gift worth nothing."""
+    until = extend(slug, days)
+    with config.using("main"):
+        db.run("INSERT INTO payments(order_id, slug, base, gst, status, kind, days, note, created_at, paid_at) "
+               "VALUES(?,?,0,0,'gift','gift',?,?,?,?)",
+               "gift-" + secrets.token_hex(6), slug, days, note[:120], now().isoformat(timespec="seconds"),
+               now().isoformat(timespec="seconds"))
+    return until
+
+
+def next_invoice_no() -> str:
+    year = now().year
+    n = db.one("SELECT COUNT(*) n FROM payments WHERE invoice_no LIKE ?", f"HC-{year}-%")["n"]
+    return f"HC-{year}-{n + 1:04d}"
+
+
+def revenue() -> dict:
+    """Money received through Razorpay, and who is on which plan. Gifts are not money."""
+    with config.using("main"):
+        paid = db.rows("SELECT * FROM payments WHERE kind='razorpay' AND status='paid' ORDER BY paid_at")
+        gifts = db.rows("SELECT * FROM payments WHERE kind='gift' ORDER BY paid_at DESC")
+        every = db.rows("SELECT p.*, t.name team FROM payments p LEFT JOIN teams t ON t.slug=p.slug "
+                        "WHERE p.status IN ('paid','gift') ORDER BY p.paid_at DESC LIMIT 60")
+    month = today()[:7]
+    months: dict = {}
+    for p in paid:
+        row = months.setdefault(p["paid_at"][:7], {"month": p["paid_at"][:7], "count": 0, "base": 0, "gst": 0})
+        row["count"] += 1
+        row["base"] += p["base"]
+        row["gst"] += p["gst"]
+    total = lambda rows: sum(r["base"] + r["gst"] for r in rows)
+    mine = [r for r in paid if r["paid_at"][:7] == month]
+    plans = [plan(t["slug"]) for t in all_teams()]
+    return {"total": total(paid), "base": sum(r["base"] for r in paid), "gst": sum(r["gst"] for r in paid),
+            "count": len(paid), "month": total(mine), "month_count": len(mine), "gifts": len(gifts),
+            "gift_days": sum(g["days"] or 0 for g in gifts),
+            "months": sorted(months.values(), key=lambda r: r["month"], reverse=True)[:12],
+            "recent": every, "paying": len({r["slug"] for r in paid}),
+            "pro": sum(1 for p in plans if p["paid"]), "free": sum(1 for p in plans if p["free"]),
+            "expired": sum(1 for p in plans if p["expired"]), "teams": len(plans)}

@@ -32,6 +32,33 @@
     {% else %}<p class="note">Nobody is blocked. Bots and too many wrong tries are blocked here by themselves.</p>{% endif %}
   </section>
 
+  <section class="box">
+    <div class="box-head"><h2>Money</h2><span class="chip ok">{{ rev.total|inr }} received</span></div>
+    <div class="rev-grid">
+      <div><small>This month</small><b>{{ rev.month|inr }}</b><small>{{ rev.month_count }} payment(s)</small></div>
+      <div><small>Without GST</small><b>{{ rev.base|inr }}</b><small>your income</small></div>
+      <div><small>GST collected</small><b>{{ rev.gst|inr }}</b><small>to pay to government</small></div>
+      <div><small>Paying shops</small><b>{{ rev.paying }}</b><small>{{ rev.count }} payments</small></div>
+      <div><small>Pro now</small><b>{{ rev.pro }}</b><small>of {{ rev.teams }} shops</small></div>
+      <div><small>Free / expired</small><b>{{ rev.free }} / {{ rev.expired }}</b><small>shops</small></div>
+      <div><small>Free gifts</small><b>{{ rev.gifts }}</b><small>{{ rev.gift_days }} days given</small></div>
+    </div>
+    {% if rev.months %}<h3>Month by month</h3>
+    <div class="rows">{% for m in rev.months %}<div class="row"><b class="grow">{{ m.month }}</b><small>{{ m.count }} · GST {{ m.gst|inr }}</small><b>{{ (m.base + m.gst)|inr }}</b></div>{% endfor %}</div>{% endif %}
+  </section>
+
+  <section class="box">
+    <div class="box-head"><h2>Payments and invoices</h2><span class="chip">{{ rev.recent|length }} latest</span></div>
+    {% if rev.recent %}<div class="rows">
+    {% for p in rev.recent %}
+    <div class="row pay-row">
+      <div class="grow"><b>{{ p.team or p.slug }}</b><small>{{ p.paid_at[:16]|replace('T', ' ') }}{% if p.kind == 'gift' %} · gift {{ p.days }} days{% if p.note %} · {{ p.note }}{% endif %}{% else %} · {{ p.invoice_no or 'invoice' }}{% endif %}</small></div>
+      {% if p.kind == 'gift' %}<span class="chip">Free gift</span>{% else %}<b>{{ (p.base + p.gst)|inr }}</b><a class="btn" href="/admin/invoice/{{ p.order_id }}">Invoice</a>{% endif %}
+    </div>
+    {% endfor %}</div>
+    {% else %}<p class="note">No payments yet. Paid plans and free gifts will show here.</p>{% endif %}
+  </section>
+
   {% for t in teams %}
   <section class="box {{ 'off' if not t.active }}">
     <div class="box-head">
@@ -49,7 +76,14 @@
       <b>Plan</b>
       <span class="chip {{ 'ok' if t.plan.paid else ('bad' if t.plan.expired else '') }}">{{ t.plan.label }}{% if t.plan.paid and t.plan.until >= '2090' %} · free forever{% elif t.plan.until %} · until {{ t.plan.until|day }}{% endif %}</span>
       <form method="post" action="/admin/teams/{{ t.slug }}/plan" data-nosave>{{ ui.csrf(user) }}
-        <button name="action" value="add">+30 days</button><button name="action" value="clear">Make free</button></form>
+        <button name="action" value="clear" data-confirm="Move {{ t.name }} to the free plan?">Make free</button></form>
+    </div>
+    <div class="act-row">
+      <b>Give free Pro days</b>
+      <form method="post" action="/admin/teams/{{ t.slug }}/plan" data-nosave>{{ ui.csrf(user) }}
+        <input type="number" name="days" value="30" min="1" max="3650" aria-label="Days" style="max-width:90px">
+        <input name="note" placeholder="Reason (optional)" maxlength="120">
+        <button name="action" value="add" class="primary">Give</button></form>
     </div>
     <div class="act-row">
       <b>Boss password</b>

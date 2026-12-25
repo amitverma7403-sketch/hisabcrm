@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block heading %}Invoice{% endblock %}
+{% block body %}
+<div class="noprint" style="max-width:720px;margin:0 auto 12px;display:flex;gap:8px"><button class="primary" onclick="window.print()">Print or save as PDF</button><a class="btn" href="{{ '/admin' if user.admin else '/billing' }}">Back</a></div>
+<article class="invoice">
+  <header>
+    <div><h2 style="margin:0">{{ seller.name }}</h2>{% if seller.address %}<div>{{ seller.address }}</div>{% endif %}{% if seller.gstin %}<div>GSTIN: {{ seller.gstin }}</div>{% endif %}</div>
+    <div style="text-align:right"><h2 style="margin:0">{{ 'TAX INVOICE' if seller.gstin else 'INVOICE' }}</h2><div>No. {{ pay.invoice_no }}</div><div>Date {{ pay.paid_at[:10]|day }}</div></div>
+  </header>
+  <div><small>Billed to</small><div><b>{{ buyer.name }}</b></div>{% if buyer.email %}<div>{{ buyer.email }}</div>{% endif %}</div>
+  <table>
+    <tr><th>Description</th><th class="r">Amount</th></tr>
+    <tr><td>Hisab CRM Pro plan, {{ pay.days or 30 }} days<br><small>Paid online, payment id {{ pay.payment_id or '-' }}</small></td><td class="r">{{ pay.base|inr }}</td></tr>
+  </table>
+  <div class="sum">
+    <div><span>Amount</span><span>{{ pay.base|inr }}</span></div>
+    <div><span>GST {{ percent }}%</span><span>{{ pay.gst|inr }}</span></div>
+    <div class="tot"><span>Total paid</span><span>{{ (pay.base + pay.gst)|inr }}</span></div>
+  </div>
+  <p><small>This is a computer generated invoice.</small></p>
+</article>
+{% endblock %}

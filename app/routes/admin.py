@@ -22,7 +22,13 @@ def admin_page(request: Request, user=Depends(admin_user)):
     rows = [{**dict(t), **teams.stats(t["slug"]), "plan": teams.plan(t["slug"])} for t in teams.all_teams()]
     with config.using("main"):
         blocks = db.rows("SELECT * FROM blocks ORDER BY created_at DESC")
-    return page(request, "admin.html", teams=rows, mine=teams.stats("main"), blocks=blocks)
+    return page(request, "admin.html", teams=rows, mine=teams.stats("main"), blocks=blocks, rev=teams.revenue())
+
+
+@router.get("/admin/invoice/{order_id}")
+def admin_invoice(request: Request, order_id: str, user=Depends(admin_user)):
+    from .public import show_invoice
+    return show_invoice(request, order_id, None)
 
 
 @router.post("/admin/unblock", dependencies=[Depends(check_csrf)])
@@ -89,7 +95,13 @@ async def team_plan(slug: str, request: Request, user=Depends(admin_user)):
         db.run("UPDATE teams SET plan_until=NULL WHERE slug=?", slug)
         message = "Now on the free plan"
     else:
-        message = f"Pro added until {teams.extend(slug)}"
+        try:
+            days = int(str(form.get("days") or "30").strip())
+        except ValueError:
+            days = 0
+        if not 1 <= days <= 3650:
+            raise FormError("Days must be between 1 and 3650")
+        message = f"{days} free Pro days given, until {teams.give_free(slug, days, str(form.get('note') or '').strip())}"
     note(user, f"{message}: team {team['name']}")
     return go("/admin", message)
 
