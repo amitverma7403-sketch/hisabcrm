@@ -469,3 +469,34 @@ document.addEventListener("click", async (event) => {
     button.disabled = false;
   }
 });
+
+// real-user check on the Google sign-in button: what the page saw of the visitor (never what they typed)
+const seen = { t0: Date.now(), points: new Set(), touch: 0, keys: 0, scroll: 0, fake: 0 };
+const watch = (name, work) => addEventListener(name, (event) => (event.isTrusted ? work(event) : seen.fake++), { passive: true, capture: true });
+watch("mousemove", (e) => seen.points.add(Math.round(e.clientX / 25) + "," + Math.round(e.clientY / 25)));
+watch("touchstart", () => seen.touch++);
+watch("touchmove", () => seen.touch++);
+watch("keydown", () => seen.keys++);
+watch("scroll", () => seen.scroll++);
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest("form[data-human]");
+  if (!form) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const message = document.querySelector("[data-human-note]") || form.appendChild(Object.assign(document.createElement("small"), { className: "note" }));
+  message.textContent = "Checking...";
+  try {
+    const answer = await fetch("/human", {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+      body: JSON.stringify({ ms: Date.now() - seen.t0, moves: seen.points.size, touch: seen.touch, keys: seen.keys, scroll: seen.scroll, fake: seen.fake }),
+    });
+    const data = await answer.json();
+    if (!answer.ok) throw new Error(data.error || "Please try again");
+    form.querySelector("[name=human]").value = data.token;
+    form.submit();
+  } catch (error) {
+    message.textContent = error.message;
+    delete form.dataset.sent;
+    busy(false);
+  }
+}, true);

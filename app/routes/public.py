@@ -12,9 +12,9 @@ from fastapi.responses import JSONResponse
 
 from .. import config, db, security, teams
 from ..security import boss_user, check_csrf
-from ..util import FormError, clean, need, now
+from ..util import clean, now
 from ..web import go, page
-from .account import good_password, start_session
+from .account import start_session
 
 router = APIRouter()
 OAUTH_COOKIE = "hisab_oauth"
@@ -51,33 +51,23 @@ def terms(request: Request):
     return page(request, "legal.html", which="terms")
 
 
-# ---------- signup ----------
 @router.get("/signup")
-def signup_page(request: Request):
-    return page(request, "signup.html", user=None, google=google_ready())
+def signup_page():
+    return go("/login")  # accounts are made only with Google sign in
 
 
-@router.post("/signup")
-async def signup(request: Request):
-    form = await request.form()
-    key = ("signup", request.client.host if request.client else "")
-    if security.too_many_attempts(key):
-        return go("/signup", err="Too many tries. Please wait 15 minutes.")
-    security.failed_attempt(key)  # counts every signup, so one phone cannot create hundreds of shops
-    if not form.get("agree"):
-        raise FormError("Please tick that you accept the Terms and Privacy Policy")
-    email = need(form, "email", "E-mail").lower()
-    if "@" not in email or "." not in email.split("@")[-1]:
-        raise FormError("Enter a correct e-mail")
-    username = need(form, "username", "Username").lower()
-    if not username.isalnum() or len(username) < 3:
-        raise FormError("Username must be 3 or more letters or numbers")
-    if teams.username_taken(username):
-        raise FormError("This username is taken, choose another")
-    slug = teams.signup(need(form, "shop", "Shop name"), need(form, "name", "Your name"), email, username, good_password(form))
-    with config.using(slug):
-        row = db.one("SELECT * FROM users WHERE username=?", username)
-    return start_session(request, slug, row, "Welcome! Your free shop is ready.")
+@router.post("/human")
+async def human(request: Request):
+    """The page sends what it saw of the visitor (mouse, touch, keys, time). Real people get a one-time pass."""
+    ip = security.client_ip(request)
+    try:
+        stats = await request.json()
+    except ValueError:
+        stats = {}
+    if not isinstance(stats, dict) or not security.looks_human(stats):
+        security.strike(ip, "Failed the real-user check", limit=6)
+        return JSONResponse({"error": "Please move the mouse or touch the screen for a moment and try again."}, status_code=400)
+    return {"token": security.human_token(ip)}
 
 
 # ---------- Google login ----------
@@ -93,10 +83,15 @@ def google_profile(code: str, redirect: str) -> dict:
         return json.load(response)
 
 
-@router.get("/auth/google")
-def google_start(request: Request):
+@router.post("/auth/google/start")
+async def google_start(request: Request):
     if not google_ready():
         return go("/login", err="Google login is not set up yet")
+    form = await request.form()
+    ip = security.client_ip(request)
+    if form.get("website") or not security.human_ok(str(form.get("human") or ""), ip):
+        security.strike(ip, "Bot-like Google sign-in", limit=6)  # a bot fills the hidden box or skips the check
+        return go("/login", err="Could not check that you are a real person. Please try again.")
     state = secrets.token_urlsafe(16)
     query = urllib.parse.urlencode({
         "client_id": config.env("GOOGLE_CLIENT_ID"), "redirect_uri": site_url(request) + "/auth/google/callback",
@@ -111,6 +106,7 @@ def google_start(request: Request):
 def google_back(request: Request, code: str = "", state: str = ""):
     expected = request.cookies.get(OAUTH_COOKIE, "")
     if not code or not expected or not hmac.compare_digest(state, expected):
+        security.strike(security.client_ip(request), "Bad Google sign-in return", limit=10)
         return go("/login", err="Google login failed. Please try again.")
     try:
         info = google_profile(code, site_url(request) + "/auth/google/callback")
@@ -124,6 +120,10 @@ def google_back(request: Request, code: str = "", state: str = ""):
         slug, row = found
         response = start_session(request, slug, row)
     else:  # first time: a new free shop
+        key = ("newshop", security.client_ip(request))
+        if security.too_many_attempts(key):
+            return go("/login", err="Too many new shops from this connection. Please wait 15 minutes.")
+        security.failed_attempt(key)
         name = str(info.get("name") or email.split("@")[0])[:60]
         username = teams.free_username(email.split("@")[0])
         slug = teams.signup(f"{name}'s shop"[:80], name, email, username, secrets.token_urlsafe(24))

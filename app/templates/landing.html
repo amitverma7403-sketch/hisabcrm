@@ -4,13 +4,13 @@
 <div class="land">
 <header class="land-top">
   <a class="logo" href="/"><img src="/static/icon.svg" alt="">Hisab</a>
-  <nav><a href="#features">Features</a><a href="#price">Price</a><a class="btn" href="/login">Log in</a><a class="btn primary" href="/signup">Start free</a></nav>
+  <nav><a href="#features">Features</a><a href="#price">Price</a><a class="btn" href="/login">Log in</a>{% if google %}{{ ui.google('Start free', 'primary') }}{% endif %}</nav>
 </header>
 <section class="hero">
   <h1>The hisab of your mobile shop, in one place</h1>
   <p>Track every online order, IMEI in stock, sale and profit. Keep udhaar, credit card bills and your GST stock. Works like an app on your phone and like a full desk on your laptop.</p>
-  <div class="hero-go"><a class="btn primary big" href="/signup">Start free</a>{% if google %}<a class="btn big" href="/auth/google">{{ ui.icon('user') }}Continue with Google</a>{% endif %}</div>
-  <small>Free plan has no time limit. Pro is {{ price.total|inr }} a month.</small>
+  <div class="hero-go">{% if google %}{{ ui.google('Continue with Google', 'primary big') }}{% else %}<span class="note">Sign in is being set up.</span>{% endif %}</div>
+  <small>Sign in with your Google account, no password to remember. By continuing you accept the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.<br>Free plan has no time limit. Pro is {{ price.total|inr }} a month.</small>
 </section>
 <section id="features" class="land-block">
   <h2>Everything a reseller needs</h2>
@@ -31,10 +31,10 @@
   <div class="plans">
     <div class="box"><h3>Free</h3><div class="amount">{{ 0|inr }}</div><small>for always</small>
       <ul><li>{{ orders }} orders in every 30 days</li><li>Stock, sold and profit</li><li>See the last {{ history }} days</li><li>Up to {{ free }} people in Udhaar</li><li>Bookings, bills, Excel download</li></ul>
-      <a class="btn block" href="/signup">Start free</a></div>
+      {% if google %}{{ ui.google('Start free', 'block') }}{% endif %}</div>
     <div class="box pro"><h3>Pro</h3><div class="amount">{{ price.base|inr }} <small>+ {{ price.percent }}% GST a month</small></div><small>{{ price.total|inr }} per month in total</small>
       <ul><li>Everything in Free</li><li>Unlimited orders</li><li>All your history, no 90 day limit</li><li>Team members for your staff</li><li>Unlimited people in Udhaar</li><li>Credit cards with due reminders</li><li>Full backup download</li></ul>
-      <a class="btn primary block" href="/signup">Start free, upgrade anytime</a></div>
+      {% if google %}{{ ui.google('Start free, upgrade anytime', 'primary block') }}{% endif %}</div>
   </div>
   <p class="note">The free order allowance renews every 30 days. If Pro ends, your data stays safe and you can download everything. New entries follow the free limits until you renew.</p>
 </section>

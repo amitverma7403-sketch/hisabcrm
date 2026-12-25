@@ -20,7 +20,18 @@ def admin_user(request: Request) -> dict:
 @router.get("/admin")
 def admin_page(request: Request, user=Depends(admin_user)):
     rows = [{**dict(t), **teams.stats(t["slug"]), "plan": teams.plan(t["slug"])} for t in teams.all_teams()]
-    return page(request, "admin.html", teams=rows, mine=teams.stats("main"))
+    with config.using("main"):
+        blocks = db.rows("SELECT * FROM blocks ORDER BY created_at DESC")
+    return page(request, "admin.html", teams=rows, mine=teams.stats("main"), blocks=blocks)
+
+
+@router.post("/admin/unblock", dependencies=[Depends(check_csrf)])
+async def unblock(request: Request, user=Depends(admin_user)):
+    form = await request.form()
+    ip = need(form, "ip", "Address")
+    security.unblock_ip(ip)
+    note(user, f"Unblocked {ip}")
+    return go("/admin", f"{ip} can use the site again")
 
 
 @router.post("/admin/teams", dependencies=[Depends(check_csrf)])

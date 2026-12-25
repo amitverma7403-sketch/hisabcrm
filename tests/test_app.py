@@ -10,12 +10,21 @@ from app import config, db, jobs, security, telegram, util
 from app.main import create_app
 
 IMEI = "356938035643809"
+GOOGLE = {}
+HUMAN = {"ms": 3000, "moves": 6, "touch": 0, "keys": 0, "scroll": 0, "fake": 0}
 
 
 @pytest.fixture
 def site(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     sent = []
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
+    from app.routes import public
+    GOOGLE.clear()
+    GOOGLE.update(email="new@shop.in", email_verified=True, name="New Boss")
+    monkeypatch.setattr(public, "google_profile", lambda code, redirect: dict(GOOGLE))
+    security.reset_abuse()
     monkeypatch.setattr(telegram, "send", lambda text, buttons=None, to=None: sent.append(text) or True)
     monkeypatch.setattr(telegram, "send_later", lambda text: sent.append(text))
     security._fails.clear()
@@ -657,41 +666,93 @@ def test_catalog_gst_only_filter(site):
     assert "GstPhone" in only and "PlainPhone" not in only and "On my GST" in only
 
 
+def google_in(app=None):
+    """Sign in with Google the way a real browser does: real-user check, Google, back to us."""
+    client = TestClient(app or create_app(run_jobs=False))
+    token = client.post("/human", json=HUMAN).json()["token"]
+    start = client.post("/auth/google/start", data={"human": token, "website": ""}, follow_redirects=False)
+    assert start.headers["location"].startswith("https://accounts.google.com/"), start.headers["location"]
+    client.get(f"/auth/google/callback?code=abc&state={client.cookies.get('hisab_oauth')}", follow_redirects=False)
+    return client
+
+
 def signed_up(site, username="newshop", email="new@shop.in"):
-    """A public signup: a separate free shop. Returns a logged-in client."""
-    login, _ = site
-    client = TestClient(create_app(run_jobs=False))
-    page = client.post("/signup", data={"shop": "New Shop", "name": "New Boss", "email": email, "username": username,
-                                        "password": "freepass123", "agree": "1"}, follow_redirects=False)
-    assert page.status_code == 303 and "err=" not in page.headers["location"], page.headers["location"]
+    """A public signup (Google only): a separate free shop. Returns a logged-in client."""
+    GOOGLE.update(email=email, name="New Boss")
+    client = google_in()
     client.csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/more").text).group(1)
     client.submit = lambda url, **data: client.post(url, data={"csrf": client.csrf, **data},
                                                   headers={"referer": "http://testserver/more"}, follow_redirects=False)
     return client
 
 
-def test_public_pages_and_signup(site):
+def test_public_pages_and_google_only_signup(site):
     login, _ = site
     visitor = TestClient(create_app(run_jobs=False))
     home = visitor.get("/").text
-    assert "Start free" in home and "Privacy Policy" in home and "Pro" in home and "116.82" in home
+    assert "Continue with Google" in home and "Privacy Policy" in home and "116.82" in home and "/auth/google/start" in home
     assert "Your responsibility" in visitor.get("/terms").text and "Privacy Policy" in visitor.get("/privacy").text
-    assert "Create my shop" in visitor.get("/signup").text
+    assert visitor.get("/signup", follow_redirects=False).headers["location"].startswith("/login")   # no e-mail signup
+    assert visitor.post("/signup", data={"email": "a@b.in", "password": "freepass123"}).status_code in (404, 405)
     assert visitor.get("/orders", follow_redirects=False).status_code == 303      # data pages still need a login
     shop = signed_up(site)
     assert "Free plan" in shop.get("/").text
-    # own data, separate from the owner's shop
-    add_order(shop, model="Shop phone")
+    add_order(shop, model="Shop phone")                                            # own data, separate from the owner's shop
+    assert "Shop phone" not in login("boss").get("/orders?view=ordered").text
+    again = google_in()                                                            # the same Google account comes back to the same shop
+    assert "Shop phone" in again.get("/orders?view=ordered").text
+
+
+def test_real_user_check_and_auto_block(site):
+    from app import teams
+    login, _ = site
+    bot = TestClient(create_app(run_jobs=False), client=("49.36.10.20", 50000))
+    # no check at all, or a filled hidden box, is refused
+    assert "err=" in bot.post("/auth/google/start", data={"human": "", "website": ""}, follow_redirects=False).headers["location"]
+    token = bot.post("/human", json=HUMAN).json()["token"]
+    assert "err=" in bot.post("/auth/google/start", data={"human": token, "website": "http://spam"}, follow_redirects=False).headers["location"]
+    # scripted events, or no movement, never get a pass
+    assert bot.post("/human", json={**HUMAN, "fake": 2}).status_code == 400
+    assert bot.post("/human", json={**HUMAN, "moves": 0}).status_code == 400
+    assert bot.post("/human", json={**HUMAN, "ms": 200}).status_code == 400
+    assert bot.post("/human", json={"touch": 3, "ms": 5000}).status_code == 200      # a phone: touches and time
+    # one pass works once
+    good = bot.post("/human", json=HUMAN).json()["token"]
+    assert bot.post("/auth/google/start", data={"human": good, "website": ""}, follow_redirects=False).headers["location"].startswith("https://accounts")
+    assert "err=" in bot.post("/auth/google/start", data={"human": good, "website": ""}, follow_redirects=False).headers["location"]
+    # keeps trying: blocked by itself and shown to the owner
+    for _ in range(8):
+        bot.post("/human", json={"ms": 10})
+    assert bot.get("/").status_code == 403 and "blocked" in bot.get("/login").text.lower()  # even the sign-in page
     boss = login("boss")
-    assert "Shop phone" not in boss.get("/orders?view=ordered").text
-    # the same e-mail or username cannot sign up twice
-    again = visitor.post("/signup", data={"shop": "X", "name": "X", "email": "NEW@shop.in", "username": "other1",
-                                          "password": "freepass123", "agree": "1"}, follow_redirects=False)
-    assert "err=" in again.headers["location"]
-    assert "err=" in visitor.post("/signup", data={"shop": "X", "name": "X", "email": "a@b.in", "username": "newshop",
-                                                   "password": "freepass123", "agree": "1"}, follow_redirects=False).headers["location"]
-    assert "err=" in visitor.post("/signup", data={"shop": "X", "name": "X", "email": "c@d.in", "username": "someone",
-                                                   "password": "freepass123"}, follow_redirects=False).headers["location"]  # terms not accepted
+    panel = boss.get("/admin").text
+    assert "1 blocked" in panel and "49.36.10.20" in panel and "times in 15 minutes" in panel
+    boss.submit("/admin/unblock", ip="49.36.10.20")
+    assert bot.get("/").status_code == 200
+    # a bot that fills the hidden box of the password form
+    assert "Wrong" in bot.post("/login", data={"username": "boss", "password": "password123", "website": "x"}).text
+    assert "boss" not in bot.get("/more", follow_redirects=False).text
+
+
+def test_many_wrong_passwords_block_the_address(site):
+    login, _ = site
+    attacker = TestClient(create_app(run_jobs=False), client=("117.200.5.5", 40000))
+    for n in range(25):
+        attacker.post("/login", data={"username": f"user{n}", "password": "nope"})
+    assert attacker.get("/login").status_code == 403
+    boss = login("boss")
+    assert "Many wrong passwords" in boss.get("/admin").text
+
+
+def test_real_address_comes_from_our_nginx_only(site):
+    class Fake:
+        def __init__(self, peer, headers):
+            self.client = type("C", (), {"host": peer})()
+            self.headers = headers
+    assert security.client_ip(Fake("127.0.0.1", {"x-real-ip": "49.36.1.1"})) == "49.36.1.1"
+    assert security.client_ip(Fake("127.0.0.1", {"x-forwarded-for": "6.6.6.6, 49.36.1.2"})) == "49.36.1.2"
+    assert security.client_ip(Fake("49.36.10.30", {"x-real-ip": "6.6.6.6"})) == "49.36.10.30"   # a visitor cannot pretend
+    assert not security.block_ip("127.0.0.1", "x") and not security.block_ip("192.168.1.5", "x")  # never blocks itself
 
 
 def test_free_plan_limits_and_expiry(site):
@@ -858,38 +919,29 @@ def test_razorpay_payment_adds_30_days(site, monkeypatch):
     assert teams.plan(slug)["until"] > first_end
 
 
-def test_google_login_and_signup(site, monkeypatch):
-    from app.routes import public
+def test_google_login_and_signup(site):
     login, _ = site
-    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id")
-    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
-    profile = {"email": "boss@gmail.com", "email_verified": True, "name": "Amit"}
-    monkeypatch.setattr(public, "google_profile", lambda code, redirect: profile)
     owner = login("boss")
     assert "err=" not in owner.submit("/account/email", email="boss@gmail.com").headers["location"]
-
-    def google_in():
-        client = TestClient(create_app(run_jobs=False))
-        start = client.get("/auth/google", follow_redirects=False)
-        assert start.headers["location"].startswith("https://accounts.google.com/")
-        state = client.cookies.get("hisab_oauth")
-        client.get(f"/auth/google/callback?code=abc&state={state}", follow_redirects=False)
-        return client
+    GOOGLE.update(email="boss@gmail.com", name="Amit")
     # a known e-mail logs into the existing account (the owner's own shop)
     assert 'href="/admin"' in google_in().get("/more").text
     # a wrong state is refused
     bad = TestClient(create_app(run_jobs=False))
-    bad.get("/auth/google", follow_redirects=False)
+    token = bad.post("/human", json=HUMAN).json()["token"]
+    bad.post("/auth/google/start", data={"human": token, "website": ""}, follow_redirects=False)
     assert "err=" in bad.get("/auth/google/callback?code=abc&state=nope", follow_redirects=False).headers["location"]
     # a new e-mail makes a new free shop
-    profile.update(email="fresh@gmail.com", name="Fresh Person")
+    GOOGLE.update(email="fresh@gmail.com", name="Fresh Person")
     fresh = google_in()
     assert "Free plan" in fresh.get("/").text and 'href="/admin"' not in fresh.get("/more").text
-    profile.update(email_verified=False)
-    unverified = TestClient(create_app(run_jobs=False))
-    unverified.get("/auth/google", follow_redirects=False)
-    assert "err=" in unverified.get(f"/auth/google/callback?code=abc&state={unverified.cookies.get('hisab_oauth')}",
-                                    follow_redirects=False).headers["location"]
+    # an unverified Google e-mail is not accepted
+    GOOGLE.update(email_verified=False, email="other@gmail.com")
+    client = TestClient(create_app(run_jobs=False))
+    token = client.post("/human", json=HUMAN).json()["token"]
+    client.post("/auth/google/start", data={"human": token, "website": ""}, follow_redirects=False)
+    back = client.get(f"/auth/google/callback?code=abc&state={client.cookies.get('hisab_oauth')}", follow_redirects=False)
+    assert "err=" in back.headers["location"]
 
 
 def test_admin_can_give_and_remove_pro(site):
@@ -902,4 +954,4 @@ def test_admin_can_give_and_remove_pro(site):
     assert teams.plan(slug)["paid"]
     boss.submit(f"/admin/teams/{slug}/plan", action="clear")
     assert teams.plan(slug)["free"]
-    assert "New Shop" in boss.get("/admin").text
+    assert "New Boss" in boss.get("/admin").text

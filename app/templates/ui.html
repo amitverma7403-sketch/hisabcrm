@@ -77,4 +77,8 @@
 </div>
 {% endmacro %}
 
+{% macro google(label='Continue with Google', cls='') %}<form method="post" action="/auth/google/start" class="gform" data-human data-nosave>
+  <input type="hidden" name="human"><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <button class="btn {{ cls }}">{{ icon('user') }}{{ label }}</button></form>{% endmacro %}
+
 {% macro empty(text, ico='box') %}<div class="empty">{{ icon(ico) }}{{ text }}</div>{% endmacro %}

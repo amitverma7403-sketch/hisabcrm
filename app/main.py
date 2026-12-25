@@ -45,6 +45,13 @@ def create_app(run_jobs: bool = True) -> FastAPI:
             return await call_next(request)
 
     @app.middleware("http")
+    async def keep_blocked_out(request: Request, call_next):
+        path = request.url.path
+        if not path.startswith("/static") and path != "/razorpay/webhook" and security.client_ip(request) in security.blocked_ips():
+            return PlainTextResponse("Access blocked. If this is a mistake, please contact the site owner.", status_code=403)
+        return await call_next(request)
+
+    @app.middleware("http")
     async def headers(request: Request, call_next):
         response = await call_next(request)
         path = request.url.path

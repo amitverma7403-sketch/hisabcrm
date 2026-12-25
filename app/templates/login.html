@@ -1,15 +1,23 @@
 {% extends "base.html" %}
 {% block guest %}
 <div class="login"><div>
-  <div class="logo"><img src="/static/icon.svg" alt="">Hisab CRM</div>
+  <a class="logo" href="/"><img src="/static/icon.svg" alt="">Hisab CRM</a>
   {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
   {% if no_users %}<div class="flash bad">No account yet. On the server run: <code>python manage.py boss</code></div>{% endif %}
+  <div class="box">
+    <h2>Sign in</h2>
+    {% if google %}{{ ui.google('Continue with Google', 'primary block') }}
+    <p class="note">New and existing shops sign in with Google. By continuing you accept the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
+    {% else %}<p class="note">Google sign in is not set up yet.</p>{% endif %}
+  </div>
   <form method="post" action="/login" class="box" data-nosave>
+    <h2>Team login</h2>
+    <p class="note">For staff and shops whose boss gave them a username and password.</p>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <label>Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="primary block">Log in</button>
-    {% if google %}<p class="or">or</p><a class="btn block" href="/auth/google">{{ ui.icon('user') }}Continue with Google</a>{% endif %}
-    <p class="or">New here? <a href="/signup">Start free</a> · <a href="/">Home</a></p>
+    <button class="block">Log in</button>
   </form>
+  <p class="or"><a href="/">Home</a></p>
 </div></div>
 {% endblock %}

@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import ipaddress
 import os
 import secrets
 import time
@@ -140,3 +141,117 @@ def failed_attempt(key):
 
 def clear_attempts(key):
     _fails.pop(key, None)
+
+
+# ---------- bots and abuse ----------
+_blocked: set = set()
+_loaded = 0.0
+_strikes: dict = {}
+_used: set = set()
+HUMAN_MIN_MS = 1200
+HUMAN_MAX_AGE = 600
+
+
+def client_ip(request: Request) -> str:
+    """The visitor's real address. Behind our own nginx the address comes from nginx, never from the visitor."""
+    peer = request.client.host if request.client else ""
+    if peer in ("127.0.0.1", "::1"):
+        real = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[-1]
+        if real.strip():
+            return real.strip()[:64]
+    return peer
+
+
+def _never_block(ip: str) -> bool:
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return not ip  # an empty address cannot be blocked
+    return address.is_loopback or address.is_private
+
+
+def blocked_ips() -> set:
+    global _blocked, _loaded
+    if time.time() - _loaded > 20:  # a short cache, so every request is not a database read
+        with config.using("main"):
+            _blocked = {r["ip"] for r in db.rows("SELECT ip FROM blocks")}
+        _loaded = time.time()
+    return _blocked
+
+
+def block_ip(ip: str, reason: str) -> bool:
+    global _loaded
+    if _never_block(ip):
+        return False
+    with config.using("main"):
+        db.run("INSERT INTO blocks(ip, reason, created_at) VALUES(?,?,?) "
+               "ON CONFLICT(ip) DO UPDATE SET hits=hits+1", ip, reason[:200], now().isoformat(timespec="seconds"))
+    _blocked.add(ip)
+    _loaded = time.time()
+    return True
+
+
+def unblock_ip(ip: str):
+    global _loaded
+    with config.using("main"):
+        db.run("DELETE FROM blocks WHERE ip=?", ip)
+    _blocked.discard(ip)
+    _strikes.pop(ip, None)
+    _loaded = time.time()
+
+
+def strike(ip: str, reason: str, limit: int = 8, window: int = 900) -> bool:
+    """Counts a bad action (wrong human check, bot-like form...). Too many in a short time block the address."""
+    marks = [t for t in _strikes.get(ip, []) if time.time() - t < window] + [time.time()]
+    _strikes[ip] = marks
+    if len(marks) >= limit:
+        block_ip(ip, f"{reason} ({len(marks)} times in {window // 60} minutes)")
+        return True
+    return False
+
+
+def reset_abuse():
+    global _blocked, _loaded
+    _blocked, _loaded = set(), 0.0
+    _strikes.clear()
+    _used.clear()
+
+
+def _human_secret() -> bytes:
+    with config.using("main"):
+        path = config.data_dir() / "human.key"
+    if not path.exists():
+        path.write_bytes(secrets.token_bytes(32))
+    return path.read_bytes()
+
+
+def looks_human(stats: dict) -> bool:
+    """What the page saw: real (not scripted) mouse, touch, key or scroll events, and some time spent on the page."""
+    def number(name):
+        try:
+            return int(stats.get(name) or 0)
+        except (TypeError, ValueError):
+            return 0
+    if number("ms") < HUMAN_MIN_MS or number("fake") > 0:
+        return False
+    return number("moves") >= 3 or number("touch") >= 2 or number("keys") >= 1 or number("scroll") >= 2
+
+
+def human_token(ip: str) -> str:
+    stamp, nonce = str(int(time.time())), secrets.token_hex(6)
+    sign = hmac.new(_human_secret(), f"{stamp}|{nonce}|{ip}".encode(), hashlib.sha256).hexdigest()
+    return f"{stamp}.{nonce}.{sign}"
+
+
+def human_ok(token: str, ip: str) -> bool:
+    stamp, _, rest = str(token or "").partition(".")
+    nonce, _, sign = rest.partition(".")
+    if not stamp.isdecimal() or not nonce or time.time() - int(stamp) > HUMAN_MAX_AGE:
+        return False
+    good = hmac.new(_human_secret(), f"{stamp}|{nonce}|{ip}".encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(good, sign) or token in _used:
+        return False
+    _used.add(token)  # one check, one sign-in
+    if len(_used) > 5000:
+        _used.clear()
+    return True

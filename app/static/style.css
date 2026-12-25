@@ -429,3 +429,18 @@ dialog.card-full label{display:block;margin-bottom:10px}
 .land-foot{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:center;padding:28px 20px 40px;border-top:1px solid var(--line);color:var(--mut);font-size:14px}.land-foot a{color:var(--mut)}
 .legal{max-width:760px;margin:0 auto;padding:24px 20px 40px}.legal h1{font-size:30px;margin:0 0 4px}.legal h2{font-size:18px;margin:26px 0 8px}.legal li{margin:6px 0}
 @media (max-width:899px){.feat{grid-template-columns:1fr}.plans{grid-template-columns:1fr}.hero{padding-top:32px}.land-top nav a:not(.btn){display:none}}
+
+/* bot trap + google button + admin */
+.hp{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
+.gform{display:inline-block}.gform .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.login .gform,.plans .gform{display:block}.login .gform .btn,.plans .gform .btn{width:100%}.hero-go .gform .btn{min-width:240px}
+.admin-stack{display:flex;flex-direction:column;gap:16px;max-width:760px}.admin-stack>.box{margin:0}
+.admin-stack summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.admin-stack summary::-webkit-details-marker{display:none}.admin-stack summary:after{content:"+";font-size:20px;color:var(--mut)}
+.admin-stack details[open] summary:after{content:"\2212"}.admin-stack details[open] summary{margin-bottom:12px}
+.team-meta{display:flex;flex-direction:column;gap:2px;color:var(--mut);font-size:13px;margin-top:2px}
+.act-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.act-row>b{flex:0 0 100%;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.act-row form{display:contents}.act-row input{flex:1;min-width:0}.act-row .chip{margin-right:4px}
+.block-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.block-row:first-of-type{border-top:0}
+.block-row div{flex:1;min-width:0}.block-row small{display:block;color:var(--mut)}
