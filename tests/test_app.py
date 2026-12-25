@@ -642,3 +642,16 @@ def test_file_names_and_add_minus_choice(site):
     page = boss.get(f"/khata/{cid}").text
     assert 'value="lene"' in page and 'value="dene"' in page and 'value="mila"' not in page and 'value="diya"' not in page
     assert "Google Sheet" not in boss.get("/more").text and "Download all hisab" in boss.get("/more").text
+
+
+def test_catalog_gst_only_filter(site):
+    login, _ = site
+    boss = login("boss")
+    with_gst = add_order(boss, model="GstPhone", gst="with")
+    plain = add_order(boss, model="PlainPhone", gst="without")
+    boss.submit(f"/orders/{with_gst}/delivered", serial=IMEI)
+    boss.submit(f"/orders/{plain}/delivered", serial="490154203237518")
+    both = boss.get("/orders?view=stock").text
+    assert "GstPhone" in both and "PlainPhone" in both
+    only = boss.get("/orders?view=stock&gst=with").text
+    assert "GstPhone" in only and "PlainPhone" not in only and "On my GST" in only

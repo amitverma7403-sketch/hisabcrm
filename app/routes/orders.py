@@ -59,7 +59,7 @@ def title(order) -> str:
 
 @router.get("/orders")
 def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "", by: str = "",
-            user=Depends(current_user)):
+            gst: str = "", user=Depends(current_user)):
     view = view if view in VIEWS else "ordered"
     heading, condition, sort = VIEWS[view]
     where, args = own(user)
@@ -67,6 +67,10 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
     if cat in CATEGORIES:
         sql += " AND o.category=?"
         args.append(cat)
+    gst = gst if gst in ("with", "without") else ""
+    if gst:
+        sql += " AND o.gst=?"
+        args.append(gst)
     q = q.strip()
     if q:
         fields = ["model", "variant", "platform", "order_ref", "serial", "serial2", "card_ref",
@@ -79,7 +83,7 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
         sql += f" AND o.{column} BETWEEN ? AND ?"
         args += [period.start, period.end]
     found = db.rows(f"{sql} ORDER BY {sort} DESC, o.id DESC", *args)
-    return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q,
+    return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q, gst=gst,
                 cards=card_choices(), period=period, by=by, date_name=DATE_COLUMN[view][1],
                 total=sum(o["amount"] for o in found),
                 total_profit=sum(profit(o) for o in found) if view == "sold" else 0)

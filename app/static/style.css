@@ -293,6 +293,7 @@ input[type=file]{padding:8px;max-width:100%}
 
 /* ===== phone and small tablet: app layout ===== */
 @media (max-width:899px){
+  .toolbar .search{flex-wrap:wrap}.toolbar .search select{flex:1;min-width:0}.toolbar .search input[name=q]{flex:1 1 100%;order:3}.toolbar .search button{order:4;flex:1 1 100%}
   body{font-size:15px}
   .side{display:none}.shell{margin:0}
   .top{min-height:56px;padding:8px 14px}.top h1{font-size:18px}
