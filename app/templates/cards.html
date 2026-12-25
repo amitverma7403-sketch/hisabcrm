@@ -45,7 +45,7 @@
         <span><small>CVV</small><code>{{ c.cvv or '-' }}</code></span>
       </div>
     </div>
-    <div class="actions"><button type="button" data-copy="{{ c.number }}">Copy number</button>{% if c.cvv %}<button type="button" data-copy="{{ c.cvv }}">Copy CVV</button>{% endif %}</div>
+    {% if not user.viewing %}<div class="actions"><button type="button" data-copy="{{ c.number }}">Copy number</button>{% if c.cvv %}<button type="button" data-copy="{{ c.cvv }}">Copy CVV</button>{% endif %}</div>{% endif %}
     <dl class="details">
       <div><dt>Bill date</dt><dd>{{ c.bill_day or '-' }}</dd></div>
       <div><dt>Due date</dt><dd>{{ c.due_day or '-' }}</dd></div>

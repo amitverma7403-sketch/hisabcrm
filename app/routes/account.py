@@ -23,8 +23,9 @@ async def login(request: Request):
     if form.get("website"):  # the hidden box: only a bot fills it
         security.strike(ip, "Bot-like login form", limit=3)
         return go("/login", err="Wrong username or password")
-    if security.too_many_attempts(key):
-        return go("/login", err="Too many wrong tries. Wait 15 minutes.")
+    left = security.lock_left(key)
+    if left:
+        return go("/login", err=f"Too many wrong passwords. This login is locked, try again in {-(-left // 60)} minute(s).")
     found = []
     for slug in teams.login_slugs():
         with config.using(slug):
@@ -33,11 +34,13 @@ async def login(request: Request):
             found.append((slug, row))
     chosen = next(((slug, row) for slug, row in found if security.check_password(str(form.get("password") or ""), row["password"])), None)
     if not chosen:
-        security.failed_attempt(key)
+        locked = security.wrong_password(key)
         security.strike(ip, "Many wrong passwords", limit=25)  # one address trying many logins
         if found:
             with config.using(found[0][0]):
                 note(found[0][1], "Wrong password tried on this login")
+        if locked:
+            return go("/login", err="5 wrong passwords. This login is locked for 5 minutes.")
         return go("/login", err="Wrong username or password")
     slug, row = chosen
     security.clear_attempts(key)

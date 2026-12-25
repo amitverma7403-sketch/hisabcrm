@@ -143,6 +143,31 @@ def clear_attempts(key):
     _fails.pop(key, None)
 
 
+# 5 wrong passwords lock that login (from that address) for 5 minutes
+LOCK_AFTER, LOCK_SECONDS = 5, 300
+_locked: dict = {}
+
+
+def lock_left(key) -> int:
+    """Seconds this login is still locked (0 = free to try)."""
+    until = _locked.get(key, 0)
+    if until <= time.time():
+        _locked.pop(key, None)
+        return 0
+    return int(until - time.time()) + 1
+
+
+def wrong_password(key) -> bool:
+    """Counts a wrong password. True when this was the last try and the login is now locked."""
+    tries = [t for t in _fails.get(key, []) if time.time() - t < 900] + [time.time()]
+    _fails[key] = tries
+    if len(tries) >= LOCK_AFTER:
+        _locked[key] = time.time() + LOCK_SECONDS
+        _fails.pop(key, None)
+        return True
+    return False
+
+
 # ---------- bots and abuse ----------
 _blocked: set = set()
 _loaded = 0.0
@@ -215,6 +240,8 @@ def reset_abuse():
     _blocked, _loaded = set(), 0.0
     _strikes.clear()
     _used.clear()
+    _locked.clear()
+    _fails.clear()
 
 
 def _human_secret() -> bytes:

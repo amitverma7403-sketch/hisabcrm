@@ -188,9 +188,14 @@ function fetchPage(url) {
   return pending.get(url);
 }
 
+// which styles and script this tab started with (the script tag leaves the page after the first soft switch)
+const assets = (doc) => [...doc.querySelectorAll('link[rel=stylesheet], script[src*="/app.js"]')].map((tag) => tag.getAttribute("href") || tag.getAttribute("src")).join("|");
+const loadedAssets = assets(document);
+
 function render(page) {
   stopScanner();
   const next = new DOMParser().parseFromString(page.html, "text/html");
+  if (assets(next) !== loadedAssets) return void (location.href = page.url); // the site was updated: load the new styles too
   next.querySelectorAll("script").forEach((script) => script.remove());
   const side = document.querySelector(".side");
   const sideScroll = side ? side.scrollTop : 0;

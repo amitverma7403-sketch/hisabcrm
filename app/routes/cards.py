@@ -45,9 +45,13 @@ def listing(request: Request, user=Depends(boss_user)):
     cards = []
     for row in db.rows("SELECT * FROM cards ORDER BY active DESC, ref_name"):
         card = dict(row)
-        card["number"] = decrypt(card.pop("number_enc"))
-        card["shown"] = grouped(card["number"])
-        card["cvv"] = decrypt(card.pop("cvv_enc"))
+        if user.get("viewing"):  # the site owner helping a friend never gets to see card numbers or CVV
+            card.pop("number_enc"), card.pop("cvv_enc")
+            card.update(number="", shown="Hidden: only the shop owner can see this", cvv="")
+        else:
+            card["number"] = decrypt(card.pop("number_enc"))
+            card["shown"] = grouped(card["number"])
+            card["cvv"] = decrypt(card.pop("cvv_enc"))
         sums = db.one(
             "SELECT COALESCE(SUM(CASE WHEN card_status='pending' THEN amount END),0) pending, "
             "COALESCE(SUM(CASE WHEN commission_paid=0 THEN commission END),0) commission "
@@ -71,11 +75,13 @@ def listing(request: Request, user=Depends(boss_user)):
 
 @router.get("/cards/new")
 def new(request: Request, user=Depends(boss_user)):
+    private(user)
     return page(request, "card_form.html", card=None, number="", cvv="", saved=saved_cards())
 
 
 @router.get("/cards/{card_id}/edit")
 def edit(request: Request, card_id: int, user=Depends(boss_user)):
+    private(user)
     card = db.one("SELECT * FROM cards WHERE id=?", card_id)
     if not card:
         return go("/cards", err="Card not found")
@@ -83,7 +89,14 @@ def edit(request: Request, card_id: int, user=Depends(boss_user)):
                 cvv=decrypt(card["cvv_enc"]), saved=saved_cards(card_id))
 
 
+def private(user):
+    """Cards belong to the shop owner. Even the site admin, when looking inside, cannot read or change them."""
+    if user.get("viewing"):
+        raise FormError("Card details are private to the shop owner. You cannot open or change them from the admin view.")
+
+
 async def save(request, user, card_id=None):
+    private(user)
     form = await request.form()
     number = re.sub(r"[\s-]", "", clean(form, "number", 30))
     if not re.fullmatch(r"\d{12,19}", number):
@@ -144,6 +157,7 @@ async def update(request: Request, card_id: int, user=Depends(boss_user)):
 
 @router.post("/cards/{card_id}/paid", dependencies=[Depends(check_csrf)])
 async def paid(request: Request, card_id: int, user=Depends(boss_user)):
+    private(user)
     form = await request.form()
     card = db.one("SELECT * FROM cards WHERE id=?", card_id)
     if not card or not card["due_day"]:
@@ -158,6 +172,7 @@ async def paid(request: Request, card_id: int, user=Depends(boss_user)):
 
 @router.post("/cards/{card_id}/delete", dependencies=[Depends(check_csrf)])
 def delete(card_id: int, user=Depends(boss_user)):
+    private(user)
     card = db.one("SELECT ref_name, last4 FROM cards WHERE id=?", card_id)
     if not card:
         raise FormError("Card not found")

@@ -955,3 +955,39 @@ def test_admin_can_give_and_remove_pro(site):
     boss.submit(f"/admin/teams/{slug}/plan", action="clear")
     assert teams.plan(slug)["free"]
     assert "New Boss" in boss.get("/admin").text
+
+
+def test_five_wrong_passwords_lock_the_login_for_five_minutes(site, monkeypatch):
+    import time
+    login, _ = site
+    client = TestClient(create_app(run_jobs=False), client=("49.36.77.1", 40000))
+    for n in range(4):
+        assert "Wrong+username" in client.post("/login", data={"username": "boss", "password": f"bad{n}"}, follow_redirects=False).headers["location"]
+    fifth = client.post("/login", data={"username": "boss", "password": "bad4"}, follow_redirects=False)
+    assert "locked" in fifth.headers["location"]
+    locked = client.post("/login", data={"username": "boss", "password": "password123"}, follow_redirects=False)  # even the right one
+    assert "locked" in locked.headers["location"] and "minute" in locked.headers["location"]
+    other = TestClient(create_app(run_jobs=False), client=("49.36.77.2", 40000))     # another address is not affected
+    assert other.post("/login", data={"username": "boss", "password": "password123"}, follow_redirects=False).headers["location"] == "/"
+    monkeypatch.setattr(time, "time", lambda real=time.time: real() + 301)            # five minutes later
+    ok = client.post("/login", data={"username": "boss", "password": "password123"}, follow_redirects=False)
+    assert ok.headers["location"] == "/"
+
+
+def test_passwords_are_salted_and_cards_stay_private(site):
+    login, _ = site
+    first, second = [r["password"] for r in db.rows("SELECT password FROM users ORDER BY id")[:2]]
+    assert first != second and first.count("$") == 1 and len(first.split("$")[0]) == 32     # same password, different salt and hash
+    boss = login("boss")
+    boss.submit("/admin/teams", name="Rahul", slug="rahul", boss_name="Rahul", username="rahul", password="friendpass1")
+    friend = login_as("rahul", "friendpass1", login)
+    friend.submit("/cards/new", ref_name="Rahul Card", number="4111 1111 1111 1234", cvv="321", expiry="08/29")
+    assert "4111 1111 1111 1234" in friend.get("/cards").text and "321" in friend.get("/cards").text   # the owner sees it
+    boss.submit("/admin/teams/rahul/view")
+    inside = boss.get("/cards").text
+    assert "Rahul Card" in inside and "1234" in inside                                # the card exists, last 4 digits only
+    assert "4111 1111 1111 1234" not in inside and ">321<" not in inside and "Copy number" not in inside
+    assert "private" in boss.get("/cards/1/edit", follow_redirects=False).headers["location"].lower()
+    assert "err=" in boss.submit("/cards/1/delete").headers["location"]
+    assert "Rahul Card" in friend.get("/cards").text                                # nothing was changed
+    boss.submit("/admin/exit")
