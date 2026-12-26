@@ -96,6 +96,16 @@ sudo .venv/bin/pip install -r requirements.txt
 sudo systemctl restart hisabcrm
 ```
 
+## Flipkart orders from Grabix
+
+Grabix on the same server can connect to the owner's own shop (never to other shops, and staff do not see it).
+
+1. Put the same long random text in `GRABIX_CRM_KEY=` in the `.env` of both programs and restart both.
+2. **Orders → Flipkart orders** shows what is out for delivery with OTP, and Flipkart orders that are not in the CRM. Tick them, choose the card, **Add selected to CRM**. The same can be done in Grabix in the tab **Hisab CRM**.
+3. When Flipkart delivers an order that is pending here, Grabix sends its bill. The IMEI / serial is read from the bill, the bill is attached and the item moves to the catalog. It is matched by **Order ID**, so orders typed by hand work too if the Order ID is filled.
+
+If the IMEI is not on the bill, does not match the number of pieces, or is already on another item, nothing is changed and Grabix tells you on Telegram. The routes `/grabix/...` answer only to this server with the key. `GRABIX_URL` is needed only if Grabix is not on `http://127.0.0.1:8792`.
+
 ## Backup — important
 
 Everything is in the `data/` folder:

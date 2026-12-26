@@ -1011,3 +1011,73 @@ def test_passwords_are_salted_and_cards_stay_private(site):
     assert "err=" in boss.submit("/cards/1/delete").headers["location"]
     assert "Rahul Card" in friend.get("/cards").text                                # nothing was changed
     boss.submit("/admin/exit")
+
+
+KEY = "grabix-secret-key-for-the-tests-only"
+
+
+def flipkart_bill(*lines):
+    import base64
+    from reportlab.pdfgen import canvas
+    out = io.BytesIO()
+    pdf = canvas.Canvas(out)
+    for i, line in enumerate(("Tax Invoice", "Ack No 112610987654321", *lines)):
+        pdf.drawString(40, 800 - 16 * i, line)
+    pdf.save()
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def grabix_order(ref, **extra):
+    return {"ref": ref, "account": "mine", "date": 1798000000000, "gst": False,
+            "items": [{"category": "mobile", "model": "OPPO K14", "variant": "128 GB", "qty": 1, "amount": 15127.0, **extra}]}
+
+
+def test_grabix_needs_the_key(site, monkeypatch):
+    client = TestClient(create_app(run_jobs=False))
+    right = {"x-grabix-key": KEY}
+    assert client.post("/grabix/state", json={}, headers=right).status_code == 403  # no key in .env: closed
+    monkeypatch.setenv("GRABIX_CRM_KEY", KEY)
+    for path in ("state", "add", "delivered"):
+        assert client.post(f"/grabix/{path}", json={}).status_code == 403
+        assert client.post(f"/grabix/{path}", json={}, headers={"x-grabix-key": KEY + "x"}).status_code == 403
+        assert client.post(f"/grabix/{path}", json={}, headers={**right, "x-forwarded-for": "8.8.8.8"}).status_code == 403
+    assert client.post("/grabix/state", json={}, headers=right).status_code == 200
+
+
+def test_grabix_adds_and_delivers(site, monkeypatch):
+    login, sent = site
+    monkeypatch.setenv("GRABIX_CRM_KEY", KEY)
+    client = TestClient(create_app(run_jobs=False), headers={"x-grabix-key": KEY})
+    one, two, three = "OD439506653199078", "OD439506653199079", "OD439506653199080"
+    body = {"orders": [grabix_order(one), grabix_order(two, qty=2, amount=30001), grabix_order(three)]}
+    assert client.post("/grabix/add", json=body).json() == {"ok": True, "added": 3, "skipped": 0}
+    assert client.post("/grabix/add", json=body).json() == {"ok": True, "added": 0, "skipped": 3}
+    assert [r["amount"] for r in db.rows("SELECT amount FROM orders ORDER BY id")] == [1512700, 1500050, 1500050, 1512700]
+    assert sorted(client.post("/grabix/state", json={"refs": [one]}).json()["waiting"]) == [one, two, three]
+
+    deliver = lambda ref, *bills: client.post("/grabix/delivered", json={"ref": ref, "date": 1798086400000, "bills": list(bills)}).json()
+    assert "not given the bill" in deliver(one)["wait"]
+    assert "not on the bill" in deliver(one, flipkart_bill("no number here"))["wait"]
+    assert "1 numbers for 2" in deliver(two, flipkart_bill(f"[IMEI/Serial No:  ]{IMEI}"))["wait"]
+    assert db.one("SELECT COUNT(*) n FROM orders WHERE status='delivered'")["n"] == 0  # unsure: nothing changes
+    assert deliver(one, flipkart_bill(f"1. [IMEI/Serial No:  ]{IMEI}"))["done"] == 1
+    row = db.one("SELECT * FROM orders WHERE order_ref=?", one)
+    assert (row["status"], row["serial"], row["delivered_date"]) == ("delivered", IMEI, util.iso_date("2026-12-24"))
+    assert db.one("SELECT COUNT(*) n FROM bills WHERE order_id=?", row["id"])["n"] == 1 and IMEI in sent[-1]
+    assert deliver(one, flipkart_bill(f"[IMEI/Serial No:  ]{IMEI}")) == {"ok": True, "done": 0}  # already done
+    assert "already saved" in deliver(three, flipkart_bill(f"[IMEI/Serial No:  ]{IMEI}"))["wait"]
+
+
+def test_flipkart_page_is_for_the_owner(site, monkeypatch):
+    login, _ = site
+    monkeypatch.setenv("GRABIX_CRM_KEY", KEY)
+    from app.routes import orders
+    row = {**grabix_order("OD439506653199078"), "product": "OPPO K14", "stage": "ofd", "status": "Out for delivery", "otp": "4321",
+           "amount": 15127, "pieces": 1}
+    monkeypatch.setattr(orders, "ask_grabix", lambda refresh: {"ok": True, "at": 1798000000000, "rows": [row], "errors": []})
+    boss, staff = login("boss"), login("ravi")
+    assert "4321" in boss.get("/orders/flipkart").text
+    assert staff.get("/orders/flipkart").status_code == 403
+    assert "Flipkart orders" in boss.get("/orders").text and "Flipkart orders" not in staff.get("/orders").text
+    assert "1+Flipkart" in boss.submit("/orders/flipkart/add", ref="OD439506653199078").headers["location"]
+    assert db.one("SELECT model FROM orders")["model"] == "OPPO K14"

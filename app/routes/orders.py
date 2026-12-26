@@ -1,17 +1,24 @@
-import re
-
+import base64
+import binascii
+import hmac
+import io
+import json
 import os
 import re
 import tempfile
+import urllib.request
 import zipfile
+from datetime import datetime
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
 
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import FormData
 
-from .. import bills, db, teams, telegram
+from .. import bills, config, db, teams, telegram
 from ..period import Period
 from ..security import boss_user, check_csrf, current_user, Forbidden
 from ..util import FormError, changes, clean, note, inr, iso_date, log, need, nice_date, paise, profit, today
@@ -57,6 +64,248 @@ def title(order) -> str:
     return f"{order['model']} {order['variant'] or ''}".strip()
 
 
+# ---------- Grabix: Flipkart orders, read by the Grabix program on the same server ----------
+# Works only for the owner's own shop, only inside this server, and only with the secret key of both .env files.
+FLIPKART_ID = re.compile(r"OD\d{10,24}")
+
+
+def grabix_key() -> str:
+    key = config.env("GRABIX_CRM_KEY").strip()
+    return key if len(key) >= 24 else ""
+
+
+def owner_only(user=Depends(current_user)):
+    if not user["admin"]:
+        raise Forbidden()
+    return user
+
+
+def grabix_only(request: Request):
+    """Lets in only Grabix: the right key, from this server itself and not through the website."""
+    sent, key = request.headers.get("x-grabix-key", ""), grabix_key()
+    outside = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+    local = request.client and request.client.host in ("127.0.0.1", "::1", "testclient")
+    if not key or outside or not local or not hmac.compare_digest(sent.encode(), key.encode()):
+        raise Forbidden()
+
+
+def owner() -> dict:
+    row = db.one("SELECT id, name FROM users WHERE role='boss' ORDER BY id")
+    if not row:
+        raise Forbidden()
+    return {**dict(row), "boss": True}
+
+
+def by_flipkart_id(refs) -> dict:
+    """{order ID: its rows in the CRM}"""
+    found: dict = {}
+    refs = [r for r in dict.fromkeys(str(r) for r in refs) if FLIPKART_ID.fullmatch(r)]
+    for i in range(0, len(refs), 400):
+        part = refs[i:i + 400]
+        for o in db.rows(f"SELECT id, trim(order_ref) ref, status, sold_date, serial, category FROM orders "
+                         f"WHERE trim(order_ref) IN ({','.join('?' * len(part))}) ORDER BY id", *part):
+            found.setdefault(o["ref"], []).append(
+                {"id": o["id"], "status": "sold" if o["sold_date"] else o["status"], "serial": o["serial"] or ""})
+    return found
+
+
+def waiting_refs() -> list:
+    return [r["ref"] for r in db.rows("SELECT DISTINCT trim(order_ref) ref FROM orders WHERE status='ordered' "
+                                      "AND order_ref LIKE '%OD%'") if FLIPKART_ID.fullmatch(r["ref"])]
+
+
+def india_day(ms) -> str:
+    try:
+        return datetime.fromtimestamp(int(ms) / 1000, config.TZ).date().isoformat() if ms else ""
+    except (ValueError, TypeError, OverflowError, OSError):
+        return ""
+
+
+def add_flipkart(user, found, card_id=None) -> tuple:
+    """Adds Flipkart orders as pending, one row for each piece. An order ID that is already here is left alone."""
+    card = db.one("SELECT * FROM cards WHERE id=? AND active=1", int(card_id)) if str(card_id or "").isdecimal() else None
+    if card_id and not card:
+        raise FormError("Card not found")
+    added = skipped = 0
+    with db.connect() as con:
+        con.execute("BEGIN IMMEDIATE")  # two clicks at the same moment must not add an order twice
+        for o in found[:300]:
+            ref = str(o.get("ref") or "")
+            if not FLIPKART_ID.fullmatch(ref):
+                raise FormError("This is not a Flipkart order ID")
+            if con.execute("SELECT 1 FROM orders WHERE trim(order_ref)=?", (ref,)).fetchone():
+                skipped += 1
+                continue
+            for item in o.get("items") or []:
+                pieces = min(max(int(item.get("qty") or 1), 1), 50)
+                total = paise(item.get("amount"))
+                for i in range(pieces):
+                    data = {
+                        "category": item.get("category") if item.get("category") in CATEGORIES else "other",
+                        "gst": "with" if o.get("gst") else "without",
+                        "model": str(item.get("model") or "Flipkart order").strip()[:200],
+                        "variant": str(item.get("variant") or "").strip()[:200], "platform": "Flipkart", "order_ref": ref,
+                        "amount": total // pieces + (total % pieces if i == 0 else 0),
+                        "order_date": india_day(o.get("date")) or today(), "pay_type": "emi" if o.get("emi") else "flat",
+                        "order_mobile": "", "order_email": "", "commission": 0,
+                        "expected_date": india_day(o.get("expected")),
+                        "notes": f"Flipkart account: {str(o.get('account') or '')[:60]}",
+                        "card_id": card["id"] if card else None, "card_ref": card["ref_name"] if card else "",
+                        "card_last4": card["last4"] if card else "", "card_status": "pending" if card else "na",
+                        "commission_paid": 0, "created_by": user["id"], "created_at": today() + "T00:00:00"}
+                    insert_units(con, user, data, FormData(), 1, "Added from Grabix")
+            added += 1
+    return added, skipped
+
+
+def bill_serials(data: bytes, category: str) -> list:
+    """IMEI / serial numbers printed in a Flipkart bill, after the words IMEI/Serial No."""
+    from pypdf import PdfReader
+    try:
+        text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages)
+    except Exception:  # a damaged or locked PDF is simply not readable
+        return []
+    found = []
+    for part in re.split(r"IMEI\s*/\s*Serial\s*No", text, flags=re.I)[1:]:
+        part = part.lstrip(" .:]")
+        if category == "mobile":
+            found += [n for n in re.findall(r"(?<!\d)\d{15}(?!\d)", part[:400]) if luhn(n)]
+        else:
+            line = part.split("\n")[0]
+            found += [w for w in re.findall(r"[A-Z0-9]{6,30}", line) if re.search(r"\d", w)]
+    return list(dict.fromkeys(found))
+
+
+def luhn(number: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(number)):
+        n = int(ch) * (2 if i % 2 else 1)
+        total += n - 9 if n > 9 else n
+    return total % 10 == 0
+
+
+@router.post("/grabix/state", dependencies=[Depends(grabix_only)])
+async def grabix_state(request: Request):
+    body = await request.json()
+    with config.using("main"):
+        return {"orders": by_flipkart_id(body.get("refs") or []), "waiting": waiting_refs(),
+                "cards": [dict(c) for c in card_choices()]}
+
+
+@router.post("/grabix/add", dependencies=[Depends(grabix_only)])
+async def grabix_add(request: Request):
+    body = await request.json()
+    with config.using("main"):
+        try:
+            added, skipped = add_flipkart(owner(), body.get("orders") or [], body.get("card_id"))
+        except (FormError, ValueError, TypeError) as error:
+            return {"ok": False, "error": str(error)}
+    return {"ok": True, "added": added, "skipped": skipped}
+
+
+@router.post("/grabix/delivered", dependencies=[Depends(grabix_only)])
+async def grabix_delivered(request: Request):
+    return await run_in_threadpool(deliver_flipkart, await request.json())
+
+
+def deliver_flipkart(body: dict) -> dict:
+    """Flipkart delivered this order: read the IMEI from its bill and move it to stock. If unsure, change nothing."""
+    with config.using("main"):
+        user, ref = owner(), str(body.get("ref") or "")
+        items = db.rows(f"{SELECT} WHERE trim(o.order_ref)=? AND o.status='ordered' ORDER BY o.id", ref) \
+            if FLIPKART_ID.fullmatch(ref) else []
+        if not items:
+            return {"ok": True, "done": 0}
+        files = []
+        for i, bill in enumerate((body.get("bills") or [])[:bills.MAX_PER_ORDER]):
+            try:
+                data = base64.b64decode(str(bill), validate=True)
+            except (binascii.Error, ValueError):
+                continue
+            if bills.kind_of(data) == "pdf" and len(data) <= bills.MAX_BYTES:
+                files.append(("pdf", f"{ref}-{i + 1}.pdf", data))
+        wait = lambda why: {"ok": True, "done": 0, "wait": why, "id": items[0]["id"], "item": title(items[0])}
+        if len({(o["category"], o["model"], o["variant"]) for o in items}) > 1:
+            return wait("This order has different items, so type the IMEI / serial of each one")
+        category = items[0]["category"]
+        label = "IMEI" if category == "mobile" else "Serial number"
+        where = {}
+        for file in files:
+            for number in bill_serials(file[2], category):
+                where.setdefault(number, file)
+        numbers = list(where)
+        if len(items) == 1 and category == "mobile" and len(numbers) == 2:
+            pairs = [(numbers[0], numbers[1])]
+        elif numbers and len(numbers) == len(items):
+            pairs = [(n, "") for n in numbers]
+        elif not files:
+            return wait("Flipkart has not given the bill yet")
+        else:
+            return wait(f"{label} is not on the bill" if not numbers else
+                        f"The bill has {len(numbers)} numbers for {len(items)} item(s)")
+        date = india_day(body.get("date")) or today()
+        try:  # check every number before the first item is changed
+            checked = [(read_serial({"serial": a}, "serial", category),
+                        read_serial({"serial": b}, "serial", category, required=False)) for a, b in pairs]
+        except FormError as error:
+            return wait(str(error))
+        for order, (serial, serial2) in zip(items, checked):
+            mine = files if len(items) == 1 else [where[serial]]
+            save_delivery(user, order, serial, serial2, date, mine, " by Grabix")
+        return {"ok": True, "done": len(items), "item": title(items[0]), "serials": [s for s, _ in checked]}
+
+
+def ask_grabix(refresh: bool) -> dict:
+    """The Flipkart orders Grabix knows. Grabix runs on this server, so this never goes to the internet."""
+    call = urllib.request.Request(config.env("GRABIX_URL", "http://127.0.0.1:8792").rstrip("/") + "/crm/list",
+                                  data=json.dumps({"refresh": refresh}).encode(), method="POST",
+                                  headers={"Content-Type": "application/json", "X-Grabix-Key": grabix_key()})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(call, timeout=170 if refresh else 15) as r:
+            return json.loads(r.read())
+    except (OSError, ValueError):
+        return {"ok": False, "error": "Grabix did not answer. Check that it is running and that both .env files have the same GRABIX_CRM_KEY."}
+
+
+@router.get("/orders/flipkart")
+def flipkart(request: Request, user=Depends(owner_only)):
+    if not grabix_key():
+        raise FormError("Add GRABIX_CRM_KEY to .env first")
+    data = ask_grabix(False)
+    rows = data.get("rows") or []
+    known = by_flipkart_id(r["ref"] for r in rows)
+    for r in rows:
+        r["crm"] = known.get(r["ref"], [])
+        r["day"], r["expected_day"] = india_day(r.get("date")), india_day(r.get("expected"))
+        r["total"] = paise(r.get("amount") or 0)
+    at = datetime.fromtimestamp(data["at"] / 1000, config.TZ).strftime("%d %b, %I:%M %p") if data.get("at") else ""
+    return page(request, "orders.html", orders=[], flipkart=True, view="", heading="Flipkart orders", cards=card_choices(),
+                problem="" if data.get("ok") else data.get("error"), at=at, errors=data.get("errors") or [],
+                ofd=[r for r in rows if r["stage"] == "ofd"], fresh=[r for r in rows if not r["crm"]])
+
+
+@router.post("/orders/flipkart/check", dependencies=[Depends(check_csrf)])
+def flipkart_check(user=Depends(owner_only)):
+    data = ask_grabix(True)
+    return go("/orders/flipkart", "Flipkart orders updated" if data.get("ok") else "", data.get("error") or "")
+
+
+@router.post("/orders/flipkart/add", dependencies=[Depends(check_csrf)])
+async def flipkart_add(request: Request, user=Depends(owner_only)):
+    form = await request.form()
+    wanted = set(form.getlist("ref"))
+    if not wanted:
+        raise FormError("Select at least one order")
+    found = [r for r in (await run_in_threadpool(ask_grabix, False)).get("rows") or [] if r["ref"] in wanted]
+    if not found:
+        raise FormError("Press Check Flipkart now, then select the orders again")
+    for r in found:
+        for item in r.get("items") or []:
+            item["category"] = form.get(f"cat_{r['ref']}") if len(r["items"]) == 1 and form.get(f"cat_{r['ref']}") else item.get("category")
+    added, skipped = add_flipkart(user, found, form.get("card_id"))
+    return go("/orders?view=ordered", f"{added} Flipkart order(s) added" + (f", {skipped} were already here" if skipped else ""))
+
+
 @router.get("/orders")
 def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "", by: str = "",
             gst: str = "", user=Depends(current_user)):
@@ -87,7 +336,7 @@ def listing(request: Request, view: str = "ordered", cat: str = "", q: str = "",
         args.append(period.cutoff)
     found = db.rows(f"{sql} ORDER BY {sort} DESC, o.id DESC", *args)
     return page(request, "orders.html", orders=found, view=view, heading=heading, cat=cat, q=q, gst=gst,
-                cards=card_choices(), period=period, by=by, date_name=DATE_COLUMN[view][1],
+                cards=card_choices(), period=period, by=by, grabix=user["admin"] and bool(grabix_key()), date_name=DATE_COLUMN[view][1],
                 total=sum(o["amount"] for o in found),
                 total_profit=sum(profit(o) for o in found) if view == "sold" else 0)
 
@@ -400,6 +649,25 @@ def read_serial(form, name, category, required=True, skip=0) -> str:
     return value
 
 
+def save_delivery(user, order, serial, serial2, date, files, how=""):
+    """Moves a pending order to stock. Used by the Delivered button and by Grabix."""
+    with db.connect() as con:
+        changed = con.execute("UPDATE orders SET status='delivered', delivered_date=?, delivered_by=?, serial=?, serial2=? "
+                              "WHERE id=? AND status='ordered'", (date, user["id"], serial, serial2, order["id"]))
+        if not changed.rowcount:
+            raise FormError("This order is not pending")
+        log(con, user, f"Delivered{how}: {title(order)} ({serial})", order["id"])
+        if files:
+            bills.save(con, user, order["id"], files)
+            log(con, user, f"Uploaded {len(files)} bill file(s) for {title(order)}", order["id"])
+    label = {"mobile": "IMEI", "laptop": "Serial no"}.get(order["category"], "IMEI / Serial")
+    card = f"{order['card_ref']} •••• {order['card_last4']}" if order["card_last4"] else "No card"
+    telegram.send_later(
+        f"📦 Delivered\n{title(order)}\n{label}: {serial}" + (f"\nIMEI 2: {serial2}" if serial2 else "")
+        + f"\nAmount: {inr(order['amount'])}\nPlatform: {order['platform'] or '-'}\nCard: {card}"
+        + f"\nDate: {nice_date(date)}\nBy: {user['name']}{how and ' (Grabix)'}")
+
+
 @router.post("/orders/{order_id}/delivered", dependencies=[Depends(check_csrf)])
 async def delivered(request: Request, order_id: int, user=Depends(current_user)):
     order = get_order(order_id, user)
@@ -411,20 +679,7 @@ async def delivered(request: Request, order_id: int, user=Depends(current_user))
     if serial2 == serial:
         serial2 = ""
     date = iso_date(form.get("delivered_date") or today(), "Delivered date")
-    files = await bills.read_uploads(form)
-    with db.connect() as con:
-        con.execute("UPDATE orders SET status='delivered', delivered_date=?, delivered_by=?, serial=?, serial2=? "
-                    "WHERE id=? AND status='ordered'", (date, user["id"], serial, serial2, order_id))
-        log(con, user, f"Delivered: {title(order)} ({serial})", order_id)
-        if files:
-            bills.save(con, user, order_id, files)
-            log(con, user, f"Uploaded {len(files)} bill file(s) for {title(order)}", order_id)
-    label = {"mobile": "IMEI", "laptop": "Serial no"}.get(order["category"], "IMEI / Serial")
-    card = f"{order['card_ref']} •••• {order['card_last4']}" if order["card_last4"] else "No card"
-    telegram.send_later(
-        f"📦 Delivered\n{title(order)}\n{label}: {serial}" + (f"\nIMEI 2: {serial2}" if serial2 else "")
-        + f"\nAmount: {inr(order['amount'])}\nPlatform: {order['platform'] or '-'}\nCard: {card}"
-        + f"\nDate: {nice_date(date)}\nBy: {user['name']}")
+    save_delivery(user, order, serial, serial2, date, await bills.read_uploads(form))
     return go(f"/orders/{order_id}", "Marked as delivered. It is now in the catalog.")
 
 

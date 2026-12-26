@@ -1,7 +1,47 @@
 {% extends "base.html" %}
 {% block heading %}{{ heading }}{% endblock %}
-{% block actions %}{% if user.boss %}<a class="btn desktop-only" href="/export">{{ ui.icon('download') }}Download Excel</a>{% endif %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
+{% block actions %}{% if user.boss %}<a class="btn desktop-only" href="/export">{{ ui.icon('download') }}Download Excel</a>{% endif %}{% if grabix %}<a class="btn" href="/orders/flipkart">{{ ui.icon('box') }}Flipkart orders</a>{% endif %}<a class="btn primary desktop-only" href="/orders/new">{{ ui.icon('plus') }}Add order</a>{% endblock %}
 {% block body %}
+{% if flipkart %}
+<div class="toolbar">
+  <a class="btn" href="/orders?view=ordered">Back to orders</a>
+  <form method="post" action="/orders/flipkart/check" data-nosave>{{ ui.csrf(user) }}<button class="primary">Check Flipkart now</button></form>
+</div>
+<p class="summary">{{ 'Last checked ' ~ at if at else 'Press Check Flipkart now to read the orders of your Grabix accounts.' }}</p>
+{% if problem %}<p class="red">{{ problem }}</p>{% endif %}
+{% for e in errors %}<p class="red">{{ e.accountName }}: {{ e.error }}</p>{% endfor %}
+{% if ofd %}
+<section class="box">
+  <h2>Out for delivery ({{ ofd|length }})</h2>
+  <div class="rows">{% for r in ofd %}
+  <div class="row"><div class="grow"><b>{{ r.product }}</b>
+    <small>{{ r.account }} · <span class="mono">{{ r.ref }}</span></small>
+    {% if r.rider %}<small>Delivery person {{ r.rider }}{% if r.riderPin %}, PIN {{ r.riderPin }}{% endif %}</small>{% endif %}
+    {% if r.to %}<small>{{ r.to }}</small>{% endif %}
+    <small>{% if r.crm %}<a href="/orders/{{ r.crm[0].id }}">Open in CRM</a>{% else %}Not in CRM yet{% endif %}</small></div>
+    <div class="end"><small>OTP</small><b class="mono">{{ r.otp or 'Not given yet' }}</b></div></div>
+  {% endfor %}</div>
+</section>
+{% endif %}
+{% if at %}
+<form method="post" action="/orders/flipkart/add" class="box" data-nosave>
+  {{ ui.csrf(user) }}
+  <h2>Not in CRM ({{ fresh|length }})</h2>
+  {% if fresh %}
+  <div class="rows">{% for r in fresh %}
+  <div class="row"><input type="checkbox" name="ref" value="{{ r.ref }}" aria-label="Select {{ r.product }}">
+    <div class="grow"><b>{{ r.product }}</b>
+    <small>{{ r.account }} · <span class="mono">{{ r.ref }}</span></small>
+    <small>{{ r.status }} · Ordered {{ r.day|day }} · {{ 'GST' if r.gst else 'No GST' }}{% if r.pieces > 1 %} · {{ r.pieces }} pieces{% endif %}</small></div>
+    <div class="end"><b>{{ r.total|inr }}</b>
+    {% if r['items']|length == 1 %}<br><select name="cat_{{ r.ref }}" aria-label="Category">{% for k, l in [('mobile','Mobile'),('laptop','Laptop'),('other','Other')] %}<option value="{{ k }}" {{ 'selected' if r['items'][0].category == k }}>{{ l }}</option>{% endfor %}</select>{% endif %}</div></div>
+  {% endfor %}</div>
+  <label>Card used for these orders<select name="card_id"><option value="">No card</option>{% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}</select></label>
+  <button class="primary">Add selected to CRM</button>
+  {% else %}<p>Every Flipkart order is already in the CRM.</p>{% endif %}
+</form>
+{% endif %}
+{% else %}
 {% macro actions(o) %}<div class="row-actions">
   <a class="btn small" href="/orders/{{ o.id }}/edit">{{ ui.icon('edit') }}Edit</a>
   <button type="button" class="small" data-duplicate="/orders/{{ o.id }}/duplicate" data-name="{{ o.model }} {{ o.variant or '' }}">{{ ui.icon('copy') }}Duplicate</button>
@@ -126,5 +166,6 @@
     <div class="dialog-buttons"><button type="button" data-close>Cancel</button><button class="danger">Yes, delete</button></div>
   </form>
 </dialog>
+{% endif %}
 {% endif %}
 {% endblock %}
