@@ -121,11 +121,28 @@ def india_day(ms) -> str:
         return ""
 
 
-def add_flipkart(user, found, card_id=None) -> tuple:
+def read_payment(form) -> dict:
+    """How the ticked Flipkart orders were paid: a saved card, another card, cash on delivery or no card."""
+    choice, note_text = clean(form, "card_id"), clean(form, "note", 300)
+    pay = {"card_id": None, "card_ref": "", "card_last4": "", "mode": clean(form, "pay_type", 10), "note": note_text}
+    if choice == "cod":
+        pay.update(mode="flat", note=" · ".join(t for t in ("Cash on delivery", note_text) if t))
+    elif choice == "other":
+        last4 = clean(form, "other_last4")
+        if not re.fullmatch(r"[0-9]{4}", last4):
+            raise FormError("Enter the last 4 digits of the card")
+        pay.update(card_last4=last4, card_ref=need(form, "other_ref", "Card name"))
+    elif choice:
+        card = db.one("SELECT * FROM cards WHERE id=? AND active=1", int(choice)) if choice.isdecimal() else None
+        if not card:
+            raise FormError("Card not found")
+        pay.update(card_id=card["id"], card_ref=card["ref_name"], card_last4=card["last4"])
+    return pay
+
+
+def add_flipkart(user, found, form) -> tuple:
     """Adds Flipkart orders as pending, one row for each piece. An order ID that is already here is left alone."""
-    card = db.one("SELECT * FROM cards WHERE id=? AND active=1", int(card_id)) if str(card_id or "").isdecimal() else None
-    if card_id and not card:
-        raise FormError("Card not found")
+    pay = read_payment(form)
     added = skipped = 0
     with db.connect() as con:
         con.execute("BEGIN IMMEDIATE")  # two clicks at the same moment must not add an order twice
@@ -146,12 +163,12 @@ def add_flipkart(user, found, card_id=None) -> tuple:
                         "model": str(item.get("model") or "Flipkart order").strip()[:200],
                         "variant": str(item.get("variant") or "").strip()[:200], "platform": "Flipkart", "order_ref": ref,
                         "amount": total // pieces + (total % pieces if i == 0 else 0),
-                        "order_date": india_day(o.get("date")) or today(), "pay_type": "emi" if o.get("emi") else "flat",
+                        "order_date": india_day(o.get("date")) or today(), "pay_type": pay["mode"] if pay["mode"] in ("flat", "emi") else "emi" if o.get("emi") else "flat",
                         "order_mobile": "", "order_email": "", "commission": 0,
                         "expected_date": india_day(o.get("expected")),
-                        "notes": f"Flipkart account: {str(o.get('account') or '')[:60]}",
-                        "card_id": card["id"] if card else None, "card_ref": card["ref_name"] if card else "",
-                        "card_last4": card["last4"] if card else "", "card_status": "pending" if card else "na",
+                        "notes": " · ".join(t for t in (pay["note"], f"Flipkart account: {str(o.get('account') or '')[:60]}") if t),
+                        "card_id": pay["card_id"], "card_ref": pay["card_ref"], "card_last4": pay["card_last4"],
+                        "card_status": "pending" if pay["card_last4"] else "na",
                         "commission_paid": 0, "created_by": user["id"], "created_at": today() + "T00:00:00"}
                     insert_units(con, user, data, FormData(), 1, "Added from Grabix")
             added += 1
@@ -197,7 +214,7 @@ async def grabix_add(request: Request):
     body = await request.json()
     with config.using("main"):
         try:
-            added, skipped = add_flipkart(owner(), body.get("orders") or [], body.get("card_id"))
+            added, skipped = add_flipkart(owner(), body.get("orders") or [], body)
         except (FormError, ValueError, TypeError) as error:
             return {"ok": False, "error": str(error)}
     return {"ok": True, "added": added, "skipped": skipped}
@@ -302,7 +319,7 @@ async def flipkart_add(request: Request, user=Depends(owner_only)):
     for r in found:
         for item in r.get("items") or []:
             item["category"] = form.get(f"cat_{r['ref']}") if len(r["items"]) == 1 and form.get(f"cat_{r['ref']}") else item.get("category")
-    added, skipped = add_flipkart(user, found, form.get("card_id"))
+    added, skipped = add_flipkart(user, found, form)
     return go("/orders?view=ordered", f"{added} Flipkart order(s) added" + (f", {skipped} were already here" if skipped else ""))
 
 

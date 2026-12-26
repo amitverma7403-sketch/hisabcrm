@@ -32,11 +32,18 @@
   <div class="row"><input type="checkbox" name="ref" value="{{ r.ref }}" aria-label="Select {{ r.product }}">
     <div class="grow"><b>{{ r.product }}</b>
     <small>{{ r.account }} · <span class="mono">{{ r.ref }}</span></small>
-    <small>{{ r.status }} · Ordered {{ r.day|day }} · {{ 'GST' if r.gst else 'No GST' }}{% if r.pieces > 1 %} · {{ r.pieces }} pieces{% endif %}</small></div>
+    <small>{{ r.status }} · Ordered {{ r.day|day }} · {{ 'GST' if r.gst else 'No GST' }}{% if r.pieces > 1 %} · {{ r.pieces }} pieces{% endif %}</small>{% if r.pay %}<small>{{ r.pay }}</small>{% endif %}</div>
     <div class="end"><b>{{ r.total|inr }}</b>
     {% if r['items']|length == 1 %}<br><select name="cat_{{ r.ref }}" aria-label="Category">{% for k, l in [('mobile','Mobile'),('laptop','Laptop'),('other','Other')] %}<option value="{{ k }}" {{ 'selected' if r['items'][0].category == k }}>{{ l }}</option>{% endfor %}</select>{% endif %}</div></div>
   {% endfor %}</div>
-  <label>Card used for these orders<select name="card_id"><option value="">No card</option>{% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}</select></label>
+  <h2>Payment of the selected orders</h2>
+  <div class="fields">
+    <label>Paid with<select name="card_id"><option value="">No card (UPI / bank)</option><option value="cod">Cash on delivery</option>{% for c in cards %}<option value="{{ c.id }}">{{ c.ref_name }} •••• {{ c.last4 }}</option>{% endfor %}<option value="other">Other card (type last 4 digits)</option></select></label>
+    <label data-show="card_id=other">Last 4 digits<input name="other_last4" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <label data-show="card_id=other">Card name<input name="other_ref" maxlength="60" placeholder="Amit HDFC" autocomplete="off"></label>
+    <label>Flat or EMI<select name="pay_type"><option value="">As on Flipkart</option><option value="flat">Flat</option><option value="emi">EMI</option></select></label>
+    <label class="wide-m">Note<input name="note" maxlength="300" placeholder="Optional"></label>
+  </div>
   <button class="primary">Add selected to CRM</button>
   {% else %}<p>Every Flipkart order is already in the CRM.</p>{% endif %}
 </form>

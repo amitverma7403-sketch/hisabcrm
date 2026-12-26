@@ -1081,3 +1081,21 @@ def test_flipkart_page_is_for_the_owner(site, monkeypatch):
     assert "Flipkart orders" in boss.get("/orders").text and "Flipkart orders" not in staff.get("/orders").text
     assert "1+Flipkart" in boss.submit("/orders/flipkart/add", ref="OD439506653199078").headers["location"]
     assert db.one("SELECT model FROM orders")["model"] == "OPPO K14"
+
+
+def test_flipkart_payment_choices(site, monkeypatch):
+    monkeypatch.setenv("GRABIX_CRM_KEY", KEY)
+    client = TestClient(create_app(run_jobs=False), headers={"x-grabix-key": KEY})
+    add = lambda n, emi=False, **pay: client.post("/grabix/add", json={"orders": [{**grabix_order(f"OD43950665319907{n}"), "emi": emi}], **pay}).json()
+    row = lambda: db.one("SELECT card_last4, card_ref, card_status, pay_type, notes FROM orders ORDER BY id DESC")
+    assert add(1, card_id="other", other_last4="98a1", other_ref="Papa")["error"] == "Enter the last 4 digits of the card"
+    assert "Card name" in add(1, card_id="other", other_last4="9841")["error"]
+    assert not db.one("SELECT 1 FROM orders")
+    assert add(1, card_id="other", other_last4="9841", other_ref="Papa HDFC", pay_type="emi", note="for Ravi")["added"] == 1
+    assert tuple(row()) == ("9841", "Papa HDFC", "pending", "emi", "for Ravi · Flipkart account: mine")
+    assert add(2, emi=True, card_id="cod")["added"] == 1
+    assert tuple(row()) == ("", "", "na", "flat", "Cash on delivery · Flipkart account: mine")
+    add(3, emi=True)
+    assert row()["pay_type"] == "emi"  # as on Flipkart
+    add(4, emi=True, pay_type="flat")
+    assert row()["pay_type"] == "flat"
